@@ -15,10 +15,14 @@ const memberLimit = (memberId, month, categoryId) => fixedLimit(memberId, month,
 function personalLimits(member, month = selectedMonth) {
   const since = `${month.slice(0, 4)}-01`;
   return categories.filter((category) => memberLimit(member.id, month, category.id) !== undefined).map((category) => {
-    const yearly = category.behavior === "personal_goal";
+    const saving = !isSpending(category);
+    const yearly = saving || category.behavior === "personal_goal";
     const months = yearly ? yearMonths(Number(month.slice(0, 4))).filter((m) => m <= month) : [month];
     const limit = months.reduce((sum, m) => sum + (memberLimit(member.id, m, category.id) || 0), 0) / 100;
-    const spent = transactions.filter((t) => t.type === "expense" && !t.family && t.memberId === member.id && t.categoryId === category.id
+    const boxes = new Set(settings.accounts.filter((a) => a.saving_category_id === category.id && a.owner_member_id === member.id).map((a) => a.id));
+    const spent = saving ? transactions.filter((t) => t.type === "transfer" && t.memberId === member.id && months.includes(t.date.slice(0, 7)))
+      .reduce((sum, t) => sum + t.amount * (Number(boxes.has(t.targetAccountId)) - Number(boxes.has(t.accountId))), 0)
+      : transactions.filter((t) => t.type === "expense" && !t.family && t.memberId === member.id && t.categoryId === category.id
       && t.date.slice(0, 7) <= month && t.date.slice(0, 7) >= (yearly ? since : month)).reduce((sum, t) => sum + t.amount, 0);
     return { category, yearly, limit, spent, left: Math.round((limit - spent) * 100) / 100 };
   });
@@ -70,7 +74,7 @@ function renderPlanStats(year, income, totalMinor) {
 }
 
 // ---- Kategori tablosu ----
-const planGroups = () => [...new Set(categories.map((category) => category.group))];
+const planGroups = () => (settings.category_groups || []).filter((group) => group.active).map((group) => group.name);
 
 function planGroupRow(name, items, targets, year) {
   const row = makeElement("tr", "group-row");
@@ -92,7 +96,7 @@ function planGroupRow(name, items, targets, year) {
     add.setAttribute("aria-label", `${name} grubuna kategori ekle`);
     add.appendChild(icon("plus"));
     add.addEventListener("click", () => openSettingsDialog("categories", null, { group: name, behavior: income ? "income" : "expense" }));
-    actions.append(add, actionButton("Düzenle", `${name} grubunu düzenle`, () => openGroupDialog(name)));
+    actions.append(add);
   }
   row.appendChild(actions);
   return row;
@@ -118,8 +122,8 @@ function planRow(category, targets, year) {
     addCell(row, formatMoney(annual), "align-right");
     const monthly = addCell(row, formatMoney(annual / 12), "align-right");
     const month = (settings.today || currentDateValue()).slice(0, 7);
-    if (members.some((member) => member.active && fixedLimit(member.id, month, category.id) !== undefined)) monthly.appendChild(makeElement("small", "price-meta", "sabit sınırı olan üye var"));
-    else if (activePeople() > 1 && annual) monthly.appendChild(makeElement("small", "price-meta", `kişi başına ${formatMoney(annual / 12 / activePeople())}`));
+    if (!category.is_family && members.some((member) => member.active && fixedLimit(member.id, month, category.id) !== undefined)) monthly.appendChild(makeElement("small", "price-meta", "sabit sınırı olan üye var"));
+    else if (!category.is_family && activePeople() > 1 && annual) monthly.appendChild(makeElement("small", "price-meta", `kişi başına ${formatMoney(annual / 12 / activePeople())}`));
   }
   const actions = addCell(row, "");
   if (canManage()) actions.appendChild(actionButton("Düzenle", `${category.name} kategorisini düzenle`, () => openSettingsDialog("categories", category)));
@@ -131,8 +135,10 @@ function renderPlan() {
   const annualBase = expectedAnnualIncome(year);
   const { targets, total } = categoryAllocation(annualBase, year);
   renderPlanStats(year, annualBase, total);
+  const spending = categories.reduce((sum, c) => sum + (isSpending(c) ? targets.get(c.id) : 0), 0);
+  byId("plan-allocation").textContent = `Toplam tahsis ${formatMoney(total / 100)} · Harcanabilir bütçe ${formatMoney(spending / 100)} · Birikim ve yatırım ${formatMoney((total - spending) / 100)}`;
   const incomes = settings.categories.filter((category) => category.behavior === "income");
-  const rows = planGroups().map((name) => [name, categories.filter((category) => category.group === name)]);
+  const rows = planGroups().map((name) => [name, categories.filter((category) => category.group === name)]).filter(([, items]) => items.length);
   // Gelir türleri de aynı yerden yönetilir; oranları yoktur.
   [...new Set(incomes.map((category) => category.group_name))].forEach((name) => rows.push([name, incomes.filter((category) => category.group_name === name)]));
   byId("plan-categories").replaceChildren(...rows.flatMap(([name, items]) => [
@@ -204,12 +210,13 @@ function addYearCategory() {
     return box;
   };
   const input = (className, options = {}) => Object.assign(document.createElement("input"), { className, maxLength: 40, required: true, ...options });
-  const group = input("year-category-group", { value: planGroups()[0] || "" });
-  group.setAttribute("list", "settings-groups");
+  const group = makeElement("select", "year-category-group");
+  group.required = true;
+  settings.category_groups.filter((g) => g.active).forEach((g) => group.add(new Option(g.name, String(g.id))));
   const kind = document.createElement("select");
   kind.className = "year-category-kind";
   categoryTypes().filter((type) => type.active && type.behavior !== "income").forEach((type) => {
-    if (["expense", "donation"].includes(type.behavior)) {
+    if (type.is_family == null) {
       kind.add(new Option(type.name + " (aile)", type.id + ":family"));
       kind.add(new Option(type.name + " (kişisel)", type.id + ":personal"));
     } else kind.add(new Option(type.name, String(type.id)));
@@ -222,7 +229,7 @@ function addYearCategory() {
   remove.type = "button";
   remove.addEventListener("click", () => { row.remove(); updateYearTotals(); });
   row.append(first, second, remove);
-  byId("settings-groups").replaceChildren(...planGroups().map((g) => new Option(g)));
+  kind.required = true;
   byId("year-new-categories").appendChild(row);
   row.querySelector("input").focus();
 }
@@ -258,8 +265,8 @@ async function submitYear(event) {
   const added = [...byId("year-new-categories").children].map((row) => {
     const [typeId, owner] = row.querySelector(".year-category-kind").value.split(":");
     const type = categoryType(typeId);
-    return { name: row.querySelector(".year-category-name").value.trim(), group_name: row.querySelector(".year-category-group").value.trim(),
-      category_type_id: type?.id, behavior: type?.behavior, is_family: owner === "family", rate_bp: readRate(row.querySelector(".rate-input")) };
+    return { name: row.querySelector(".year-category-name").value.trim(), category_group_id: Number(row.querySelector(".year-category-group").value),
+      category_type_id: type?.id, behavior: type?.behavior, is_family: owner ? owner === "family" : Boolean(type?.is_family), rate_bp: readRate(row.querySelector(".rate-input")) };
   });
   try {
     const { year } = await sendSettings("POST", "years", null, { year: Number(byId("year-new").value), rates, categories: added });
@@ -285,39 +292,6 @@ async function deleteYear() {
   }
 }
 
-// ---- Kategori grubu ----
-let groupEditing = null;
-
-function openGroupDialog(name) {
-  groupEditing = name;
-  const groups = planGroups();
-  const spending = groups.includes(name);
-  byId("group-error").hidden = true;
-  byId("group-name").value = name;
-  byId("group-position-field").hidden = !spending || groups.length < 2;
-  byId("group-position").replaceChildren(...groups.map((_, index) => new Option(`${index + 1}. sıra`, String(index))));
-  byId("group-position").value = String(Math.max(0, groups.indexOf(name)));
-  const others = settings.categories.filter((category) => category.group_name === name && category.active);
-  byId("group-note").textContent = `${others.length} kategori: ${others.map((category) => category.name).join(", ") || "etkin kategori yok"}. Var olan başka bir grubun adını yazarsanız iki grup birleşir.`;
-  openDialogBox("group-dialog");
-}
-
-async function saveGroup(body, done) {
-  try {
-    const result = await sendSettings("PUT", "category-groups", null, { name: groupEditing, ...body });
-    byId("group-dialog").close();
-    await refreshAfterSettingsChange();
-    showToast(typeof done === "function" ? done(result) : done);
-  } catch (error) {
-    showProblem("group-error", error.message);
-  }
-}
-
-async function removeGroup() {
-  if (!await confirmAction(`“${groupEditing}” grubu kaldırılsın mı? İçindeki kategorilerden hiç kullanılmamış olanlar silinir; kaydı olanlar pasifleşir, geçmiş kayıtlar korunur.`)) return;
-  saveGroup({ remove: true }, (result) => (result.deactivated ? `Grup kaldırıldı; kaydı olan ${result.deactivated} kategori pasif duruyor.` : "Grup kaldırıldı."));
-}
-
 byId("plan-year").addEventListener("change", (event) => {
   planChoice = Number(event.target.value);
   renderPlan();
@@ -331,11 +305,3 @@ byId("year-form").addEventListener("input", (event) => { if (event.target.classL
 byId("year-form").addEventListener("submit", submitYear);
 byId("year-add-category").addEventListener("click", addYearCategory);
 ["year-cancel", "year-close"].forEach((id) => byId(id).addEventListener("click", () => byId("year-dialog").close()));
-byId("group-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const body = { new_name: byId("group-name").value.trim() };
-  if (!byId("group-position-field").hidden) body.position = Number(byId("group-position").value);
-  saveGroup(body, "Grup kaydedildi.");
-});
-byId("group-remove").addEventListener("click", removeGroup);
-["group-cancel", "group-close"].forEach((id) => byId(id).addEventListener("click", () => byId("group-dialog").close()));

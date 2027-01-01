@@ -7,7 +7,7 @@ services:
     build:
       context: ../..
       dockerfile: deployment/docker/Dockerfile
-    image: ghcr.io/trkenankement/family-budget-management:2027.01
+    image: ghcr.io/trkenankement/family-budget-management:2027.02
     restart: unless-stopped
     init: true        # durdurma komutu uygulamaya ulaşsın
     # Uygulamanın hiçbir sistem yetkisine ihtiyacı yoktur.

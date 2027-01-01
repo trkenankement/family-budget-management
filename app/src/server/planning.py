@@ -7,7 +7,7 @@ import sqlite3
 import access
 import clock
 from access import ApiError
-from fields import MAX_DATE, MIN_DATE, clean_int, clean_name, require_object, turkish_fold
+from fields import MAX_DATE, MIN_DATE, clean_int, clean_name, require_object
 from plan import check_rate_totals, effective_rates, keep_following_year, plan_years
 from writes import apply_write
 
@@ -72,31 +72,23 @@ def remove_year(connection: sqlite3.Connection, year: int) -> dict[str, object]:
 
 
 def change_group(connection: sqlite3.Connection, payload: object, viewer: access.Viewer | None) -> dict[str, object]:
-    """Kategori grubunun adını ya da sırasını değiştirir; `remove` grubu kategorileriyle kaldırır
-    (kullanılmış kategori silinmez, pasifleşir)."""
+    """Compatibility endpoint. A group operation never deletes categories."""
+    if viewer is not None and not viewer.is_admin:
+        raise ApiError(403, access.NOT_ALLOWED)
     payload = require_object(payload)
     name = clean_name(payload.get("name"), "Grup")
-    if connection.execute("SELECT 1 FROM categories WHERE group_name = ?", (payload["name"],)).fetchone():
-        name = payload["name"]  # adında görünmez karakter kalmış eski grup da bulunur; yeni ad temizlenir
-    members = connection.execute("SELECT id, behavior FROM categories WHERE group_name = ? ORDER BY sort_order, id", (name,)).fetchall()
-    if not members:
+    group = connection.execute("SELECT * FROM category_groups WHERE name = ?", (payload["name"],)).fetchone()
+    if not group:
+        group = connection.execute("SELECT g.* FROM category_groups g JOIN categories c ON c.category_group_id = g.id"
+                                   " WHERE c.group_name = ?", (payload["name"],)).fetchone()
+    if not group:
         raise ApiError(404, "Grup bulunamadı")
     if payload.get("remove") is True:
-        kept = [apply_write(connection, "DELETE", "categories", row["id"], {}, viewer)[1].get("deactivated", False) for row in members]
-        return {"name": name, "deactivated": sum(kept), "deleted": len(kept) - sum(kept)}
+        return apply_write(connection, "DELETE", "category_groups", group["id"], {}, viewer)[1]
     new_name = clean_name(payload.get("new_name", name), "Grup")
-    # Yalnız harf büyüklüğü farklı iki grup oluşmasın: var olan grubun yazılışı kullanılır.
-    for row in connection.execute("SELECT DISTINCT group_name FROM categories WHERE group_name <> ?", (name,)).fetchall():
-        if turkish_fold(row[0]) == turkish_fold(new_name):
-            new_name = row[0]
-    connection.execute("UPDATE categories SET group_name = ? WHERE group_name = ?", (new_name, name))
+    apply_write(connection, "PUT", "category_groups", group["id"], {"name": new_name}, viewer)
     if "position" in payload:
-        rows = connection.execute("SELECT id, group_name FROM categories WHERE behavior <> 'income' ORDER BY sort_order, id").fetchall()
-        groups = list(dict.fromkeys(row["group_name"] for row in rows))
-        if new_name in groups:
-            groups.remove(new_name)
-            groups.insert(clean_int(payload["position"], "Sıra", 0, 1000), new_name)
-            ordered = sorted(rows, key=lambda row: groups.index(row["group_name"]))
-            connection.executemany("UPDATE categories SET sort_order = ? WHERE id = ?",
-                                   [(10 * (index + 1), row["id"]) for index, row in enumerate(ordered)])
+        ids = [r[0] for r in connection.execute("SELECT id FROM category_groups WHERE id <> ? ORDER BY sort_order,id", (group["id"],))]
+        ids.insert(clean_int(payload["position"], "Sıra", 0, 1000000), group["id"])
+        connection.executemany("UPDATE category_groups SET sort_order = ? WHERE id = ?", enumerate(ids, 1))
     return {"name": new_name}

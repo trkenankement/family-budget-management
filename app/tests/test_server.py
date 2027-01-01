@@ -93,6 +93,55 @@ class TransactionApiTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_personal_investment_allocation_and_real_transfer(self):
+        def request(method, path, payload=None, expected=200):
+            status, body = self.json_request(method, "/api/" + path, payload)
+            self.assertEqual(status, expected, body)
+            return body
+
+        kind = request("POST", "category_types", {"name": "Kişisel yatırım", "behavior": "investment_allocation",
+                                                  "is_family": False}, 201)["id"]
+        categories = request("GET", "settings")["categories"]
+        goal = next(c["id"] for c in categories if c["name"] == "Özel Hedefler")
+        request("PUT", f"categories/{goal}", {"category_type_id": kind})
+        request("PUT", f"category_types/{kind}", {"is_family": True}, 409)
+        rates = {"Mutfak": 7400, "Özel Hedefler": 900, "Yatırım": 1100, "Sağlık ve Acil Durum": 600}
+        with db.database() as c:
+            c.execute("UPDATE members SET monthly_income_minor=0")
+            c.execute("UPDATE accounts SET track_balance=1, opening_date='2025-01-01' WHERE id=1")
+            c.execute("UPDATE categories SET rate_bp=0")
+            c.executemany("UPDATE categories SET rate_bp=? WHERE name=?", [(v, k) for k, v in rates.items()])
+        account = {"name": "Elif yatırım", "kind": "yatirim", "saving_category_id": goal,
+                   "track_balance": True, "opening_date": "2025-01-01", "opening_balance_minor": 0}
+        request("POST", "accounts", account, 400)
+        box = request("POST", "accounts", {**account, "owner_member_id": 1}, 201)["id"]
+        request("POST", "transactions", self.valid_transaction(transaction_date="2025-01-02", transaction_type="income",
+                                                               category="Düzenli gelir", amount_minor=10_000_000), 201)
+        def balances():
+            return {a["id"]: a["balance_minor"] for a in request("GET", "settings")["accounts"] if a["track_balance"]}
+        summary = request("GET", "years/2025/close")
+        self.assertEqual((summary["total_allocated_minor"], summary["spendable_minor"], summary["reserved_minor"]),
+                         (10_000_000, 7_400_000, 2_600_000))
+        self.assertNotIn(goal, [r["category_id"] for r in summary["remaining"]])
+        self.assertEqual(balances(), {1: 10_000_000, box: 0})
+        shares = request("GET", "settings")["fixed_limits"]["2025-01"]
+        self.assertEqual([shares[k][str(goal)] for k in ("1", "2")], [450_000, 450_000])
+        entry = {"title": "Pay", "transaction_date": "2025-01-03", "transaction_type": "transfer", "member_id": 1,
+                 "account_id": 1, "target_account_id": box, "amount_minor": 450_000}
+        request("POST", "transactions", {**entry, "member_id": 2}, 400)
+        request("POST", "transactions", entry, 201)
+        self.assertEqual(balances(), {1: 9_550_000, box: 450_000})
+        request("PUT", f"accounts/{box}", {"saving_category_id": None}, 409)
+        closed = request("POST", "years/2025/close")
+        self.assertEqual(closed["total_allocated_minor"], 10_000_000)
+        self.assertEqual(closed["spent_minor"], 0)
+        report = request("GET", "reports/2025")
+        self.assertEqual(report["expense_minor"], 0)
+        self.assertEqual(sum(row["saved_minor"] for row in report["reserves"]), 450_000)
+        self.assertEqual(balances(), {1: 9_550_000, box: 450_000})
+        request("POST", "restore", request("GET", "export"))
+        self.assertEqual(request("GET", "years/2025/close"), closed)
+
     def test_named_category_types_crud_and_backup(self) -> None:
         settings = self.json_request("GET", "/api/settings")[1]
         self.assertEqual(len(settings["category_types"]), 6)
@@ -110,10 +159,11 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(self.json_request("PUT", f"/api/categories/{category_id}", {"name": "Renamed budget"})[0], 200)
         settings = self.json_request("GET", "/api/settings")[1]
         self.assertEqual(next(c for c in settings["categories"] if c["id"] == category_id)["category_type_id"], type_id)
-        self.assertEqual(self.json_request("DELETE", path)[0], 200)
+        self.assertEqual(self.json_request("DELETE", path)[0], 409)
+        self.assertEqual(self.json_request("PUT", path, {"active": False})[0], 409)
         settings = self.json_request("GET", "/api/settings")[1]
-        self.assertFalse(next(t for t in settings["category_types"] if t["id"] == type_id)["active"])
-        self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Rejected budget", "group_name": "Custom", "category_type_id": type_id})[0], 400)
+        self.assertTrue(next(t for t in settings["category_types"] if t["id"] == type_id)["active"])
+        self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Rejected budget", "group_name": "Custom", "category_type_id": -1})[0], 400)
         exported = self.json_request("GET", "/api/export")[1]
         self.assertEqual(self.json_request("POST", "/api/restore", exported)[0], 200)
         self.assertEqual(next(c for c in self.json_request("GET", "/api/settings")[1]["categories"] if c["id"] == category_id)["category_type_id"], type_id)
@@ -566,7 +616,7 @@ class TransactionApiTests(unittest.TestCase):
         add("expense", "Mutfak", 1_000_000, "2025-04-01")          # tahsis %12 = 1.440.000 → 440.000 kalan
         tx_2026 = add("expense", "Mutfak", 50_000, "2026-01-05")
         settings = self.json_request("GET", "/api/settings")[1]
-        spending = [c for c in settings["categories"] if c["behavior"] in ("expense", "donation") and c["active"]]
+        spending = [c for c in settings["categories"] if c["behavior"] in ("expense", "donation", "personal_goal") and c["active"]]
         rate_total = sum(c["rate_bp"] for c in spending)
         status, preview = self.json_request("GET", "/api/years/2025/close")
         self.assertEqual(status, 200)
@@ -882,11 +932,12 @@ class TransactionApiTests(unittest.TestCase):
         data["tables"].pop("account_activity")
         data["tables"].pop("interest_postings")
         data["tables"].pop("category_types")
+        data["tables"].pop("category_groups")
         for table in ("transactions", "categories", "recurring"):
             for row in data["tables"][table]:
                 row.pop("is_family")
         for row in data["tables"]["categories"]:
-            row.pop("is_regular"), row.pop("inactive_from"), row.pop("category_type_id")
+            row.pop("is_regular"), row.pop("inactive_from"), row.pop("category_type_id"), row.pop("category_group_id")
             # O sürümlerde hazır kategorinin adı yanlış yazılmıştı.
             row["name"] = row["name"].replace("Dışarıda Yemek", "Dışarda Yemek")
         for row in data["tables"]["accounts"]:
@@ -1383,11 +1434,15 @@ class TransactionApiTests(unittest.TestCase):
         # Davranışı sonradan değişen kategorinin harcaması "Diğer" satırında; satırlar toplamı gider toplamına eşit.
         odd = self.json_request("POST", "/api/categories", {"name": "Okul; servis \"A\"", "group_name": "=Eğitim", "rate_bp": 0})[1]["id"]
         tx("Servis", "2025-05-01", "expense", 70_000, b, odd)
-        self.assertEqual(self.json_request("PUT", f"/api/categories/{odd}", {"behavior": "reserve"})[0], 200)
+        self.assertEqual(self.json_request("PUT", f"/api/categories/{odd}", {"behavior": "reserve"})[0], 409)
+        # Reproduce a legacy conversion without allowing new ones via the API.
+        with db.database() as connection:
+            connection.execute("UPDATE categories SET behavior='reserve', category_type_id=3, is_family=1 WHERE id=?", (odd,))
         report = self.json_request("GET", "/api/reports/2025")[1]
         self.assertEqual(sum(c["spent_minor"] for c in report["categories"]), report["expense_minor"])
         self.assertIn("Diğer / kategorisiz", [c["name"] for c in report["categories"]])
-        self.assertEqual(self.json_request("PUT", f"/api/categories/{odd}", {"behavior": "expense"})[0], 200)
+        with db.database() as connection:
+            connection.execute("UPDATE categories SET behavior='expense', category_type_id=1, is_family=0 WHERE id=?", (odd,))
         import csv as csv_module, io as io_module
         wide = self.json_request("POST", "/api/categories", {"name": "\uff1dSUM(A1)", "group_name": "\uff0b1", "rate_bp": 0})[1]["id"]
         tx("Tam genişlikte", "2025-05-02", "expense", 100, b, wide)
@@ -1628,16 +1683,28 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(groups(), ["Temel İhtiyaçlar", "İstekler", "Yatırım"])
         change = lambda **body: self.json_request("PUT", "/api/category-groups", body)
         self.assertEqual(change(name="İstekler", new_name="Keyfi", position=0)[0], 200)
-        self.assertEqual(groups(), ["Keyfi", "Temel İhtiyaçlar", "Yatırım"])
-        # Var olan adla değiştirmek iki grubu birleştirir (harf büyüklüğü fark etmez).
-        self.assertEqual(change(name="Keyfi", new_name="temel ihtiyaçlar")[1], {"name": "Temel İhtiyaçlar"})
-        self.assertEqual(sorted(groups()), ["Temel İhtiyaçlar", "Yatırım"])
+        self.assertEqual(settings()["category_groups"][0]["name"], "Keyfi")
+        self.assertEqual(change(name="Keyfi", new_name="temel ihtiyaçlar")[0], 409)
         self.assertEqual(change(name="Yok")[0], 404)
-        # Grup kaldırılınca kullanılmamış kategoriler silinir, kullanılmış olan pasif kalır.
-        self.json_request("POST", "/api/transactions", self.valid_transaction())
-        status, body = change(name="Temel İhtiyaçlar", remove=True)
-        self.assertEqual((status, body["deactivated"]), (200, 1), body)
-        self.assertEqual([c["name"] for c in settings()["categories"] if c["active"] and c["group_name"] == "Temel İhtiyaçlar"], [])
+        self.assertEqual(change(name="Temel İhtiyaçlar", remove=True)[0], 409)
+        self.assertEqual(groups(), ["Temel İhtiyaçlar", "Keyfi", "Yatırım"])
+        path = "/api/category_groups"
+        created = self.json_request("POST", path, {"name": "Yeni grup", "sort_order": 0})[1]
+        key = created["id"]
+        self.assertGreaterEqual(len(settings()["category_groups"]), 4)
+        category = next(c for c in settings()["categories"] if c["name"] == "Mutfak")
+        move = f"/api/categories/{category['id']}"
+        self.assertEqual(self.json_request("PUT", move, {"category_group_id": key})[0], 200)
+        group = f"{path}/{key}"
+        self.assertEqual(self.json_request("PUT", group, {"name": "Dördüncü"})[0], 200)
+        moved = next(c for c in settings()["categories"] if c["id"] == category["id"])
+        self.assertEqual(moved["group_name"], "Dördüncü")
+        self.assertEqual(moved["rate_bp"], category["rate_bp"])
+        self.assertEqual(self.json_request("DELETE", group)[0], 409)
+        self.assertEqual(self.json_request("PUT", group, {"active": False})[0], 409)
+        self.assertEqual(self.json_request("PUT", move, {"category_group_id": category["category_group_id"]})[0], 200)
+        self.assertEqual(self.json_request("PUT", group, {"active": False})[0], 200)
+        self.assertEqual(self.json_request("PUT", move, {"category_group_id": key})[0], 400)
         # Düzenli gelir türünün adı değişebilir; tamamı kaldırılamaz.
         salary = next(c for c in settings()["categories"] if c["is_regular"])
         self.assertEqual(self.json_request("PUT", f"/api/categories/{salary['id']}", {"name": "Maaş"})[0], 200)
@@ -1669,7 +1736,7 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(self.json_request("PUT", f"/api/categories/{goal['id']}", {"is_family": True})[0], 200)
         self.assertEqual(set(settings()["limits"][month]) & {str(care["id"]), str(goal["id"])}, {str(goal["id"])})
 
-    def test_personal_goal_is_spending_outside_the_carried_leftover(self) -> None:
+    def test_personal_goal_included_in_spending(self) -> None:
         goal = next(c for c in self.json_request("GET", "/api/settings")[1]["categories"] if c["name"] == "Özel Hedefler")
         self.json_request("POST", "/api/transactions", self.valid_transaction(transaction_date="2025-03-01", transaction_type="income", category="Düzenli gelir", amount_minor=1_000_000))
         before = self.json_request("GET", "/api/years/2025/close")[1]
@@ -1678,8 +1745,9 @@ class TransactionApiTests(unittest.TestCase):
         after = self.json_request("GET", "/api/years/2025/close")[1]
         row = next(r for r in after["categories"] if r["category_id"] == goal["id"])
         self.assertEqual((row["spent_minor"], row["personal_goal"]), (20_000, True))
-        self.assertEqual([after[k] for k in ("allocated_minor", "spent_minor", "leftover_minor", "remaining")],
-                         [before[k] for k in ("allocated_minor", "spent_minor", "leftover_minor", "remaining")])
+        self.assertEqual(after["allocated_minor"], before["allocated_minor"])
+        self.assertEqual(after["spent_minor"], before["spent_minor"] + 20_000)
+        self.assertEqual(after["leftover_minor"], before["leftover_minor"] - 20_000)
 
     def test_cash_asset_keeps_its_value(self) -> None:
         account = self.json_request("POST", "/api/accounts", {"name": "Aracı kurum", "kind": "yatirim", "track_balance": True, "opening_date": "2025-01-01", "opening_balance_minor": 500_000})[1]["id"]
@@ -2109,16 +2177,13 @@ class SavingsBoxTests(unittest.TestCase):
         self.assertEqual(self.json_request("PUT", path, {"saving_category_id": health})[0], 200)
         link = lambda: next(a["saving_category_id"] for a in self.settings()["accounts"] if a["name"] == "Acil birikim")
         self.assertEqual(link(), health)
-        # Hesap bir üyenin olunca kutudan çıkar.
         member = self.settings()["members"][0]["id"]
-        self.assertEqual(self.json_request("PUT", path, {"owner_member_id": member})[0], 200)
-        self.assertIsNone(link())
-        self.assertEqual(self.json_request("PUT", path, {"owner_member_id": None, "saving_category_id": health})[0], 200)
+        self.assertEqual(self.json_request("PUT", path, {"owner_member_id": member})[0], 400)
+        self.assertEqual(link(), health)
         # Kişisel hedefin kutusu olmaz.
         self.assertEqual(self.json_request("PUT", path, {"saving_category_id": categories["Özel Hedefler"]})[0], 400)
-        # Kategori artık birikim değilse bağ kalkar.
-        self.assertEqual(self.json_request("PUT", f"/api/categories/{health}", {"behavior": "expense"})[0], 200)
-        self.assertIsNone(link())
+        self.assertEqual(self.json_request("PUT", f"/api/categories/{health}", {"behavior": "expense"})[0], 409)
+        self.assertEqual(link(), health)
 
 
 class AdminAccountTests(unittest.TestCase):

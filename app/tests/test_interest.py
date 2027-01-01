@@ -112,6 +112,10 @@ class InterestEstimateTests(DirectCase):
                 raw = work.execute("SELECT interest_rule FROM accounts WHERE id=?", (account,)).fetchone()[0]
                 self.assertEqual(interest.decode_rule(raw, "banka", True, "2026-01-01"), self.rule())
             data["schema_version"] = 40
+            data["tables"].pop("category_types")
+            data["tables"].pop("category_groups")
+            data["tables"]["categories"] = [{k: val for k, val in row.items() if k not in ("category_type_id", "category_group_id")}
+                                         for row in data["tables"]["categories"]]
             for row in data["tables"]["accounts"]:
                 row.pop("currency", None)
             for row in data["tables"]["transactions"]:

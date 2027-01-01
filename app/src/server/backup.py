@@ -75,7 +75,15 @@ def check_restored(connection: sqlite3.Connection) -> None:
     if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_types t ON t.id = c.category_type_id"
                           " WHERE t.id IS NULL OR t.behavior <> c.behavior LIMIT 1").fetchone():
         raise ApiError(400, "Kategori türü bulunamadı ya da hesaplama davranışı uyuşmuyor")
-    for name, in connection.execute("SELECT name FROM category_types"):
+    if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_groups g ON g.id = c.category_group_id"
+                          " JOIN category_types t ON t.id = c.category_type_id WHERE g.id IS NULL OR g.name <> c.group_name"
+                          " OR g.active = 0 OR t.is_family <> c.is_family LIMIT 1").fetchone():
+        raise ApiError(400, "Kategori grubu veya sahipliği uyuşmuyor")
+    if connection.execute("SELECT 1 FROM accounts a JOIN categories c ON c.id = a.saving_category_id"
+                          " WHERE c.behavior NOT IN ('reserve','investment_allocation') OR c.is_family <> (a.owner_member_id IS NULL)"
+                          " OR (c.is_family = 0 AND a.is_kasa = 1)").fetchone():
+        raise ApiError(400, "Birikim hesabının sahipliği uyuşmuyor")
+    for name, in connection.execute("SELECT name FROM category_types UNION ALL SELECT name FROM category_groups"):
         try:
             clean_name(name, "Kategori türü")
         except ApiError:

@@ -12,13 +12,13 @@ import access
 import clock
 from access import ApiError
 from balances import savings_summary
-from fields import TRANSACTION_QUERY, div_round, turkish_fold
+from fields import SAVING_BEHAVIORS, TRANSACTION_QUERY, div_round, turkish_fold
 from investments import to_try, trade_cash_minor
 
 def investment_target(connection: sqlite3.Connection) -> sqlite3.Row | None:
     """Yıl sonu kalanının aktarılacağı genel yatırım kategorisi."""
     return connection.execute(
-        "SELECT id, name FROM categories WHERE behavior = 'investment_allocation' AND active = 1"
+        "SELECT id, name FROM categories WHERE behavior = 'investment_allocation' AND is_family = 1 AND active = 1"
         " ORDER BY CASE WHEN name = 'Yatırım' THEN 0 ELSE 1 END, sort_order, id LIMIT 1"
     ).fetchone()
 
@@ -121,7 +121,7 @@ def personal_limits(connection: sqlite3.Connection, today: str) -> tuple[dict[st
     ayrılan ya da katılan üye geçmiş ayları değiştirmez. Uygulamaya ilk üyenin eklenmesinden önceki aylarda o ilk
     gündeki aile esas alınır."""
     people = connection.execute("SELECT id, substr(created_at, 1, 7) AS joined, active, inactive_from FROM members").fetchall()
-    categories = connection.execute("SELECT id, active, inactive_from, is_family FROM categories"
+    categories = connection.execute("SELECT id, active, inactive_from, is_family, behavior FROM categories"
                                     " WHERE behavior <> 'income' ORDER BY sort_order, id").fetchall()
     personal = [c for c in categories if not c["is_family"]]
     if not people:
@@ -161,6 +161,16 @@ def personal_limits(connection: sqlite3.Connection, today: str) -> tuple[dict[st
             for category in personal:
                 key = str(category["id"])
                 own = {member: amount for member in present if (amount := fixed_for(member, category["id"], month)) is not None}
+                if category["behavior"] in SAVING_BEHAVIORS:
+                    # Allocate actual cents only. Fixed shares are capped by the available pool.
+                    pool = allocations[category["id"]]
+                    free = sorted(set(present) - own.keys())
+                    for member in sorted(own):
+                        own[member] = min(pool, own[member])
+                        pool -= own[member]
+                    if free:
+                        base, extra = divmod(pool, len(free))
+                        own.update({member: base + (i < extra) for i, member in enumerate(free)})
                 for member, amount in own.items():
                     fixed.setdefault(month, {}).setdefault(str(member), {})[key] = amount
                 if weights[category["id"]] and len(present) > len(own):
@@ -206,7 +216,7 @@ def check_rate_totals(connection: sqlite3.Connection, from_year: int | None) -> 
 def year_summary(connection: sqlite3.Connection, year: int) -> dict[str, object]:
     """Yılın gerçekleşen geliri × kategori oranı ile harcamayı karşılaştırır.
     Kapalı yılda dondurulmuş oranlar, açık yılda o yılın oranları kullanılır.
-    Kişisel hedef payı kişilerindir: satırı gösterilir, toplamlara ve yatırıma aktarılan kalana katılmaz.
+    Eski kapanışların kayıtlı harcama toplamı korunur. Yeni kapanışta kişisel hedef de harcamadır.
     Hiçbir tutar sonraki yıla geçmez; `remaining` kapanmadan önce bu yılın birikimlerine aktarılacak paradır."""
     start, end = f"{year:04d}-01-01", f"{year:04d}-12-31"
     closing = connection.execute("SELECT * FROM year_closings WHERE year = ?", (year,)).fetchone()
@@ -221,15 +231,16 @@ def year_summary(connection: sqlite3.Connection, year: int) -> dict[str, object]
     )}
     # Harcama ve birikim ayrı yuvarlanırsa aynı kuruş iki defa ayrılabilir.
     categories = connection.execute(
-        "SELECT id, name, group_name, behavior, active, inactive_from FROM categories"
+        "SELECT id, name, group_name, behavior, active, inactive_from, is_family FROM categories"
         " WHERE behavior <> 'income' ORDER BY sort_order, id").fetchall()
     weights = category_weights(connection, year, categories)
     allocations = allocate_categories(income, weights)
     planned = [c for c in categories if c["behavior"] in ("expense", "donation", "personal_goal")
                and (weights[c["id"]] or spent_by.get(c["id"], 0))]
+    legacy = closing is not None and closing["reserved_minor"] is None
     if closing:
         # Eski yuvarlama veya değişen kategori sırası kapanışın harcama toplamını değiştiremez.
-        ids = [c["id"] for c in planned if c["behavior"] != "personal_goal"]
+        ids = [c["id"] for c in planned if not legacy or c["behavior"] != "personal_goal"]
         if sum(allocations[key] for key in ids) != closing["allocated_minor"]:
             shares = share_out(income, [weights[key] for key in ids], allocated=closing["allocated_minor"])
             allocations.update(zip(ids, shares))
@@ -244,26 +255,33 @@ def year_summary(connection: sqlite3.Connection, year: int) -> dict[str, object]
     if other:
         rows.append({"category_id": None, "name": "Diğer / kategorisiz", "group": "—", "rate_bp": 0, "personal_goal": False,
                      "allocated_minor": 0, "spent_minor": other, "leftover_minor": -other})
-    shared = [r for r in rows if not r["personal_goal"]]
+    shared = [r for r in rows if not legacy or not r["personal_goal"]]
     allocated_total = sum(r["allocated_minor"] for r in shared)
     spent_total = sum(r["spent_minor"] for r in shared)
     leftover = allocated_total - spent_total
     target = investment_target(connection)
     remaining = []
-    if not closing:
-        saved: dict[str, int] = {}
-        for month, boxes in savings_summary(connection, end).items():
-            if month[:4] == start[:4]:
-                for key, amount in boxes.items():
-                    saved[key] = saved.get(key, 0) + amount
-        for category in categories:
-            if category["behavior"] not in ("reserve", "investment_allocation") or not in_use(category, year):
-                continue
-            plan, kept = allocations[category["id"]], saved.get(str(category["id"]), 0)
-            # Harcama bütçesinden kalan yatırıma geçer; bütçe aşıldıysa aşım yatırıma ayrılacak parayı azaltır.
-            extra = leftover if target is not None and category["id"] == target["id"] else 0
-            remaining.append({"category_id": category["id"], "name": category["name"], "plan_minor": plan, "saved_minor": kept,
+    saved: dict[str, int] = {}
+    for month, boxes in savings_summary(connection, end).items():
+        if month[:4] == start[:4]:
+            for key, amount in boxes.items():
+                saved[key] = saved.get(key, 0) + amount
+    reserves = []
+    for category in categories:
+        if category["behavior"] not in SAVING_BEHAVIORS:
+            continue
+        key = category["id"]
+        plan, kept = allocations[key], saved.get(str(key), 0)
+        if weights[key] or kept:
+            reserves.append({"category_id": key, "name": category["name"], "group": category["group_name"],
+                             "rate_bp": weights[key], "allocated_minor": plan, "saved_minor": kept,
+                             "is_family": bool(category["is_family"]), "leftover_minor": plan - kept})
+        # Only shared boxes can receive an optional household closing transfer.
+        if not closing and category["is_family"] and category["active"]:
+            extra = leftover if target is not None and key == target["id"] else 0
+            remaining.append({"category_id": key, "name": category["name"], "plan_minor": plan, "saved_minor": kept,
                               "leftover_minor": extra, "amount_minor": max(0, plan - kept + extra)})
+    reserved = sum(row["allocated_minor"] for row in reserves)
     result: dict[str, object] = {
         "year": year,
         "closed": closing is not None,
@@ -271,6 +289,11 @@ def year_summary(connection: sqlite3.Connection, year: int) -> dict[str, object]
         "income_minor": income,
         "outside_minor": outside,
         "allocated_minor": allocated_total,
+        "spendable_minor": allocated_total,
+        "reserved_minor": reserved,
+        "total_allocated_minor": sum(allocations.values()),
+        "legacy_closing": legacy,
+        "reserves": reserves,
         "spent_minor": spent_total,
         "leftover_minor": leftover,
         "moved_minor": closing["moved_minor"] if closing else 0,
@@ -398,6 +421,10 @@ def year_report(connection: sqlite3.Connection, year: int, viewer: access.Viewer
         "year": year,
         "years": years,
         "closed": summary["closed"],
+        "reserves": summary["reserves"],
+        "total_allocated_minor": summary["total_allocated_minor"],
+        "reserved_minor": summary["reserved_minor"],
+        "spendable_minor": summary["spendable_minor"],
         "income_minor": income,
         "expense_minor": expense,
         "net_minor": income - expense,
@@ -435,6 +462,9 @@ def report_csv(report: dict[str, object]) -> bytes:
         writer.writerow([text(row["name"]), text(row["group"]), *[money(v) for v in row["months"]],
                          money(row["spent_minor"]), money(row["planned_minor"]), money(row["previous_minor"]), *real(row["previous_minor"])])
     writer.writerow(["Gider toplamı", "", *[money(m["expense_minor"]) for m in report["months"]], money(report["expense_minor"]), "", money(report["previous_expense_minor"]), *real(report["previous_expense_minor"])])
+    for row in report["reserves"]:
+        writer.writerow([text(row["name"]), text(row["group"]), *([""] * 12), money(row["saved_minor"]),
+                         money(row["allocated_minor"]), "", *([] if rate is None else [""])])
     return ("\ufeff" + buffer.getvalue()).encode("utf-8")
 
 
@@ -447,10 +477,10 @@ def close_year(connection: sqlite3.Connection, year: int, moved: int = 0) -> dic
         raise ApiError(409, f"{year} yılı zaten kapatılmış")
     summary = year_summary(connection, year)
     connection.execute(
-        "INSERT INTO year_closings (year, income_minor, allocated_minor, spent_minor, leftover_minor, transfer_minor, moved_minor, target_category_id)"
-        " VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+        "INSERT INTO year_closings (year, income_minor, allocated_minor, spent_minor, leftover_minor, transfer_minor, moved_minor, target_category_id, reserved_minor)"
+        " VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
         (year, summary["income_minor"], summary["allocated_minor"], summary["spent_minor"], summary["leftover_minor"],
-         moved, summary["target"]["id"] if summary["target"] else None),
+         moved, summary["target"]["id"] if summary["target"] else None, summary["reserved_minor"]),
     )
     connection.execute("INSERT OR IGNORE INTO plan_years (year) VALUES (?)", (year,))
     rates = effective_rates(connection, year)
