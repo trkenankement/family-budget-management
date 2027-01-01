@@ -1375,7 +1375,7 @@ class TransactionApiTests(unittest.TestCase):
 
     def test_app_version_matches_changelog(self) -> None:
         changelog = (Path(__file__).resolve().parents[2] / "CHANGELOG.md").read_text(encoding="utf-8")
-        newest = re.search(r"^## (\d+\.\d+\.\d+)", changelog, re.MULTILINE).group(1)
+        newest = re.search(r"^## (\d{4}\.\d{2})\s", changelog, re.MULTILINE).group(1)
         self.assertEqual(config.APP_VERSION, newest)
         self.assertEqual(self.json_request("GET", "/api/settings")[1]["app_version"], newest)
         self.assertEqual(json.loads(self.request("GET", "/api/export")[1])["app_version"], newest)
@@ -3269,7 +3269,7 @@ class HomeAssistantTests(unittest.TestCase):
                  if path.suffix in (".yaml", ".yml", ".json")
                  and not any(part.startswith(".") or part in ("rootfs", "local-data") for part in path.relative_to(root).parts)]
         self.assertEqual(found, ["config.yaml"])
-        self.assertIn('name: "Aile Bütçesi"', (root / "repository.yaml").read_text(encoding="utf-8"))
+        self.assertIn('name: "Family Budget Management"', (root / "repository.yaml").read_text(encoding="utf-8"))
         sys.path.insert(0, str(addon))
         try:
             import paketle
