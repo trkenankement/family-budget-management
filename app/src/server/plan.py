@@ -262,9 +262,8 @@ def year_summary(connection: sqlite3.Connection, year: int, viewer: access.Viewe
     if other:
         rows.append({"category_id": None, "name": "Diğer / kategorisiz", "group": "—", "rate_bp": 0, "personal_goal": False,
                      "allocated_minor": 0, "spent_minor": other, "leftover_minor": -other})
-    shared = [r for r in rows if not legacy or not r["personal_goal"]]
-    allocated_total = sum(r["allocated_minor"] for r in shared)
-    spent_total = sum(r["spent_minor"] for r in shared)
+    allocated_total = sum(r["allocated_minor"] for r in rows)
+    spent_total = sum(r["spent_minor"] for r in rows)
     leftover = allocated_total - spent_total
     target = investment_target(connection)
     remaining = []
@@ -289,10 +288,12 @@ def year_summary(connection: sqlite3.Connection, year: int, viewer: access.Viewe
             remaining.append({"category_id": key, "name": category["name"], "plan_minor": plan, "saved_minor": kept,
                               "leftover_minor": extra, "amount_minor": max(0, plan - kept + extra)})
     reserved = sum(row["allocated_minor"] for row in reserves)
-    if viewer is not None and not viewer.can_manage:
-        remaining = []
+    if viewer is not None:
+        if not viewer.can_manage:
+            remaining = []
         for row in reserves:
-            row.update(saved_minor=None, leftover_minor=None)
+            if not viewer.can_manage or (not row["is_family"] and not viewer.is_admin):
+                row.update(saved_minor=None, leftover_minor=None)
     result: dict[str, object] = {
         "year": year,
         "closed": closing is not None,
@@ -301,6 +302,8 @@ def year_summary(connection: sqlite3.Connection, year: int, viewer: access.Viewe
         "outside_minor": outside,
         "allocated_minor": allocated_total,
         "spendable_minor": allocated_total,
+        "actual_spent_minor": spent_total,
+        "spendable_left_minor": leftover,
         "reserved_minor": reserved,
         "total_allocated_minor": total_allocated,
         "legacy_closing": legacy,

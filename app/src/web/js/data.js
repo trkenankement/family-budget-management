@@ -38,19 +38,19 @@ function renderYearClose(summary) {
   byId("year-close-status").textContent = status;
   byId("year-income").textContent = formatMoney(summary.income_minor / 100);
   byId("year-outside").textContent = summary.outside_minor ? `${formatMoney(summary.outside_minor / 100)} bütçe dışı gelir hariç` : "";
-  if (summary.legacy_closing) byId("year-close-status").textContent += " Eski kapanışta kaydedilen harcama ve kalan korunur. Toplam tahsis tüm kategorileri kapsar.";
+  if (summary.legacy_closing) byId("year-close-status").textContent += " Eski kapanış kaydı korunur. Bu özet kişisel hedefler dahil tüm kategorileri gösterir.";
   byId("year-total-allocated").textContent = formatMoney(summary.total_allocated_minor / 100);
   byId("year-reserved").textContent = formatMoney(summary.reserved_minor / 100);
-  byId("year-allocated").textContent = formatMoney(summary.allocated_minor / 100);
-  byId("year-spent").textContent = formatMoney(summary.spent_minor / 100);
+  byId("year-allocated").textContent = formatMoney(summary.spendable_minor / 100);
+  byId("year-spent").textContent = formatMoney(summary.actual_spent_minor / 100);
   const leftover = byId("year-leftover");
-  leftover.textContent = formatMoneySigned(summary.leftover_minor / 100);
-  leftover.classList.toggle("negative", summary.leftover_minor < 0);
+  leftover.textContent = formatMoneySigned(summary.spendable_left_minor / 100);
+  leftover.classList.toggle("negative", summary.spendable_left_minor < 0);
   const waiting = summary.remaining.reduce((sum, row) => sum + row.amount_minor, 0);
   byId("year-transfer-note").textContent = summary.closed
     ? summary.moved_minor ? `Kapanışta ${formatMoney(summary.moved_minor / 100)} bu yılın birikimlerine aktarıldı.` : "Kapanışta birikime para aktarılmadı."
     : waiting ? `Henüz birikime ayrılmamış ${formatMoney(waiting / 100)} var; yılı kapatırken ${year} birikimlerine aktarılması sorulur.`
-      : summary.leftover_minor < 0 ? "Harcamalar, harcamaya ayrılan payı aştı; aktarılacak tutar yok." : "";
+      : summary.spendable_left_minor < 0 ? "Harcamalar, harcamaya ayrılan payı aştı; aktarılacak tutar yok." : "";
   const body = byId("year-close-rows");
   body.replaceChildren();
   [...summary.categories, ...summary.reserves].forEach((row) => {

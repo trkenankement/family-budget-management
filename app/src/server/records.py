@@ -504,7 +504,7 @@ def validate_category_group(connection: sqlite3.Connection, payload: object, cur
     }
 
 
-def resolve_group(connection, payload, current):
+def resolve_group(connection: sqlite3.Connection, payload: dict, current: sqlite3.Row | None) -> dict[str, object]:
     if "category_group_id" in payload:
         key = clean_int(payload["category_group_id"], "Grup", 1, 2**52 - 1)
         group = connection.execute("SELECT * FROM category_groups WHERE id = ?", (key,)).fetchone()
@@ -515,6 +515,8 @@ def resolve_group(connection, payload, current):
         name = clean_name(payload.get("group_name", current["group_name"] if current else None), "Grup")
         group = connection.execute("SELECT * FROM category_groups WHERE name = ?", (name,)).fetchone()
         if not group:
+            if "category_type_id" in payload:
+                raise ApiError(400, "Önce Ayarlar’dan bir kategori grubu oluşturun")
             values = validate_category_group(connection, {"name": name}, None)
             key = connection.execute("INSERT INTO category_groups(name,sort_order) VALUES (:name,:sort_order)", values).lastrowid
             return {"category_group_id": key, "group_name": name, "_new_group": True}

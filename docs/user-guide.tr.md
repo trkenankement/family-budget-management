@@ -108,6 +108,13 @@ Yönetici bu listeyi Genel Bakış'ta görür; biten adım işaretlenir. Önce d
 - **Neye bağlı:** hesaba bağlı hedefte ilerleme, hesabın bakiyesidir.
 
 ### Yıllık Plan
+
+Yönetici Ayarlar’da grup ve türleri düzenler. Grup liste sırasını, tür ise harcama veya birikim hesabını ve sahipliği belirler. Kullanılan tanımı pasifleştirmeden önce bağlı kategorileri taşıyın. Ad ve sahiplik bütün yıllar için ortaktır. Oran seçili yıla aittir.
+
+Özel Hedefler için Ayarlar’da kişisel bir yatırım veya birikim türü ekleyin ve Yıllık Plan’da seçin. Geçmiş işlemleri olan harcama kategorisi için ayrı bir kategori açın. Üye kendi hesabını bu birikime bağlar. Gerçek katkıyı bağlı hesaba transfer olarak kaydedin. Aynı hesaba bağlı hedef ilerlemeyi otomatik okur. Tahsis hesap bakiyesini değiştirmez.
+
+100.000 TL gelirden %6 birikim, %11 aile yatırımı ve %9 kişisel yatırım ayırdığınızda harcanabilir tutar 74.000 TL olur. İki üye ve sabit sınır yoksa kişisel pay üye başına 4.500 TL’dir. Yıl kapanışı 100.000 TL tahsis gösterir.
+
 - **Ne gösterir:** gelirin yüzde kaçının hangi kategoriye ayrıldığı.
 - **Ne yapılır:** "Yıl ekle" ile yeni yıl açılır, oranlar ve kategoriler düzenlenir, biten yıl kapatılır.
 - **Kişisel kategori:** bütçesi üyelere eşit bölünür. Yönetici bir üyeye sabit tutar yazarsa kalan ötekilere bölünür.

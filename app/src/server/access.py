@@ -722,7 +722,7 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
     if not viewer.sees_budget:
         for entry in result["kasa"]:
             entry["family_paid"] = {key: value for key, value in entry["family_paid"].items() if key == str(viewer.id)}
-    if not viewer.can_manage:
+    if not viewer.is_admin:
         personal = {str(c["id"]) for c in result["categories"] if not c["is_family"]}
         for amounts in result["savings"].values():
             for key in personal:

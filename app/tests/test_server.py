@@ -150,12 +150,17 @@ class TransactionApiTests(unittest.TestCase):
         self.assertEqual(balances(), {1: 10_000_000, box: 0})
         shares = request("GET", "settings")["fixed_limits"]["2025-01"]
         self.assertEqual([shares[k][str(goal)] for k in ("1", "2")], [450_000, 450_000])
+        goal_data = {"name": "Elif fon", "target_minor": 900_000, "account_id": box}
+        request("POST", "goals", {**goal_data, "member_id": 2}, 400)
+        linked = request("POST", "goals", {**goal_data, "member_id": 1}, 201)["id"]
         entry = {"title": "Pay", "transaction_date": "2025-01-03", "transaction_type": "transfer", "member_id": 1,
                  "account_id": 1, "target_account_id": box, "amount_minor": 450_000}
         request("POST", "transactions", {**entry, "member_id": 2}, 400)
         request("POST", "transactions", entry, 201)
         self.assertEqual(balances(), {1: 9_550_000, box: 450_000})
         request("PUT", f"accounts/{box}", {"saving_category_id": None}, 409)
+        request("POST", "goal_entries", {"goal_id": linked, "amount_minor": 450_000, "entry_date": "2025-01-03"}, 400)
+        self.assertEqual(next(g for g in request("GET", "settings")["goals"] if g["id"] == linked)["saved_minor"], 450_000)
         closed = request("POST", "years/2025/close")
         self.assertEqual(closed["total_allocated_minor"], 10_000_000)
         self.assertEqual(closed["spent_minor"], 0)
@@ -169,6 +174,9 @@ class TransactionApiTests(unittest.TestCase):
     def test_named_category_types_crud_and_backup(self) -> None:
         settings = self.json_request("GET", "/api/settings")[1]
         self.assertEqual(len(settings["category_types"]), 6)
+        self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Missing group", "category_type_id": 1,
+                                                                      "group_name": "Custom"})[0], 400)
+        self.assertEqual(self.json_request("POST", "/api/category_groups", {"name": "Custom"})[0], 201)
         self.assertTrue(all(c["category_type_id"] for c in settings["categories"]))
         status, created = self.json_request("POST", "/api/category_types", {"name": "Custom spending", "behavior": "expense"})
         self.assertEqual(status, 201, created)
