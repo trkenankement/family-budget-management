@@ -1,0 +1,27 @@
+# Kitaplık, Docker tabanı ve iş akışı eylemlerinin yeni sürümlerini haber verir. Güncelleme kendiliğinden birleşmez:
+# bütün testler çalışır, birleştirmeye siz karar verirsiniz. Yeni sürüm bir hafta beklenir; sorunlu çıkan geri çekilebilir.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /app
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      kitapliklar: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /app/tests/ekran
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      eylemler: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directories: [/, /deployment/docker]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    # Yeni Python sürümüne elle geçilir: app/requirements.txt içindeki özetler o sürümün dosyalarını da kapsamalıdır.
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }

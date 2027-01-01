@@ -1,0 +1,25 @@
+name: Bug report
+description: Report unexpected application behavior
+title: '[Bug]: '
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version and installation type
+      placeholder: 2027.01 / Home Assistant, Docker or Windows
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce using example data
+      description: Do not include private financial records, credentials or backups.
+    validations:
+      required: true
