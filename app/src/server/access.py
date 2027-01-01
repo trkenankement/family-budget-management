@@ -445,6 +445,8 @@ def check_write(connection: sqlite3.Connection, viewer: Viewer | None, method: s
     data = payload if isinstance(payload, dict) else {}
     if resource == "accounts":
         check_personal_account(connection, viewer, method, current, data)
+    if resource == "category_types" and not viewer.is_admin:
+        raise ApiError(403, "Kategori türlerini yalnız yönetici düzenleyebilir")
     if viewer.sees_all:
         return
     check_hidden_references(connection, viewer, resource, data)

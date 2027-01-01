@@ -6,6 +6,7 @@ const SETTINGS_TITLES = {
   members: ["Üye ekle", "Üyeyi düzenle"],
   accounts: ["Hesap ekle", "Hesabı düzenle"],
   categories: ["Kategori ekle", "Kategoriyi düzenle"],
+  category_types: ["Tür ekle", "Türü düzenle"],
   recurring: ["Tekrar eden işlem", "Tekrar eden işlemi düzenle"],
   goals: ["Hedef ekle", "Hedefi düzenle"],
   roles: ["Rol ekle", "Rolü düzenle"]
@@ -175,11 +176,21 @@ function openSettingsDialog(kind, row, defaults = {}) {
     byId("settings-goal-target").setCustomValidity("");
     byId("settings-goal-date").value = row && row.target_date ? row.target_date : "";
   }
+  if (kind === "category_types") {
+    byId("settings-type-behavior").value = row ? row.behavior : "expense";
+    byId("settings-type-behavior").disabled = Boolean(row?.used);
+    byId("settings-type-order").value = row ? String(row.sort_order) : "";
+    describeType();
+  }
   if (kind === "categories") {
     const groups = [...new Set(settings.categories.map((c) => c.group_name))];
     byId("settings-groups").replaceChildren(...groups.map((g) => new Option(g)));
     byId("settings-group").value = row ? row.group_name : defaults.group || "";
-    byId("settings-behavior").value = row ? row.behavior : defaults.behavior || "expense";
+    const typeSelect = byId("settings-behavior");
+    const options = categoryTypes().filter((type) => type.active || type.id === row?.category_type_id);
+    typeSelect.replaceChildren(...options.map((type) => new Option(type.name + (type.active ? "" : " (pasif)"), String(type.id))));
+    const selected = categoryType(row?.category_type_id) || options.find((type) => type.behavior === (row?.behavior || defaults.behavior || "expense"));
+    typeSelect.value = selected ? String(selected.id) : (options[0] ? String(options[0].id) : "");
     const year = planYear();
     const current = categories.find((c) => row && c.id === row.id);
     byId("settings-rate").value = current ? formatRate(yearClosed(year) ? rateFor(current, year) : yearRate(current, year)) : "0";
@@ -308,15 +319,35 @@ function togglePaymentDay() {
   toggleInterestFields();
 }
 
+function describeType() {
+  byId("settings-type-help").textContent = BEHAVIOR_HELP[byId("settings-type-behavior").value] || "";
+}
+
+function renderCategoryTypes() {
+  byId("category-types-card").hidden = !isAdmin();
+  const rows = byId("category-type-rows");
+  if (!isAdmin()) { rows.replaceChildren(); return; }
+  rows.replaceChildren(...categoryTypes().map((type) => {
+    const row = document.createElement("li");
+    const name = document.createElement("div");
+    name.append(makeElement("strong", "", type.name), makeElement("small", "card-muted", " " + BEHAVIOR_LABELS[type.behavior] + (type.active ? "" : " · Pasif")));
+    row.append(name, actionButton("Düzenle", type.name + " türünü düzenle", () => openSettingsDialog("category_types", type)));
+    return row;
+  }));
+}
+byId("category-type-add").addEventListener("click", () => openSettingsDialog("category_types", null));
+byId("settings-type-behavior").addEventListener("change", describeType);
+
 function toggleRate() {
-  const income = byId("settings-behavior").value === "income";
+  const behavior = categoryType(byId("settings-behavior").value)?.behavior;
+  const income = behavior === "income";
   byId("settings-rate-field").hidden = income;
   byId("settings-rate-note").hidden = income;
   if (income) byId("settings-rate").value = "0";
-  byId("settings-family-field").hidden = !["expense", "donation"].includes(byId("settings-behavior").value);
+  byId("settings-family-field").hidden = !["expense", "donation"].includes(behavior);
   byId("settings-family-help").textContent = byId("settings-family-field").hidden ? "" : FAMILY_HELP[byId("settings-is-family").value];
   byId("settings-regular-field").hidden = !income;
-  byId("settings-behavior-help").textContent = BEHAVIOR_HELP[byId("settings-behavior").value] || "";
+  byId("settings-behavior-help").textContent = BEHAVIOR_HELP[behavior] || "";
 }
 
 // ---- Yönetici: katılma istekleri, PIN sıfırlama, yönetici şifresi ----
@@ -644,9 +675,16 @@ byId("settings-form").addEventListener("submit", async (event) => {
     body.member_id = byId("settings-goal-member").value ? Number(byId("settings-goal-member").value) : null;
     body.account_id = byId("settings-goal-account").value ? Number(byId("settings-goal-account").value) : null;
   }
+  if (kind === "category_types") {
+    body.behavior = byId("settings-type-behavior").value;
+    if (byId("settings-type-order").value !== "") body.sort_order = Number(byId("settings-type-order").value);
+  }
   if (kind === "categories") {
     body.group_name = byId("settings-group").value.trim();
-    body.behavior = byId("settings-behavior").value;
+    const type = categoryType(byId("settings-behavior").value);
+    if (!type) { showToast("Önce etkin bir kategori türü tanımlayın."); return; }
+    body.category_type_id = type.id;
+    body.behavior = type.behavior;
     const rate = body.behavior === "income" ? 0 : parseRate(byId("settings-rate").value);
     if (Number.isNaN(rate)) {
       byId("settings-rate").setCustomValidity("Oranı 0-100 arasında girin, örn. 12 ya da 2,5.");

@@ -50,7 +50,7 @@ def load_settings(connection: sqlite3.Connection, viewer: access.Viewer | None =
     for rule in connection.execute("SELECT scenario_id, category_id, cut_bp FROM scenario_rules"):
         scenario_rules.setdefault(rule["scenario_id"], {})[str(rule["category_id"])] = rule["cut_bp"]
     for key, (table, _, _) in RESOURCES.items():
-        order = {"roles": "is_admin DESC, id", "categories": "sort_order, id", "recurring": "active DESC, next_date, id",
+        order = {"roles": "is_admin DESC, id", "categories": "sort_order, id", "category_types": "sort_order, id", "recurring": "active DESC, next_date, id",
                  "investment_trades": "trade_date DESC, id DESC", "assets": "active DESC, name",
                  "scenarios": "id", "goals": "active DESC, target_date IS NULL, target_date, id",
                  "goal_entries": "entry_date DESC, id DESC"}.get(table, "id")

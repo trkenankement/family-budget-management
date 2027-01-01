@@ -93,6 +93,31 @@ class TransactionApiTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_named_category_types_crud_and_backup(self) -> None:
+        settings = self.json_request("GET", "/api/settings")[1]
+        self.assertEqual(len(settings["category_types"]), 6)
+        self.assertTrue(all(c["category_type_id"] for c in settings["categories"]))
+        status, created = self.json_request("POST", "/api/category_types", {"name": "Custom spending", "behavior": "expense"})
+        self.assertEqual(status, 201, created)
+        type_id = created["id"]
+        status, category = self.json_request("POST", "/api/categories", {"name": "Custom budget", "group_name": "Custom", "category_type_id": type_id})
+        self.assertEqual(status, 201, category)
+        category_id = category["id"]
+        path = f"/api/category_types/{type_id}"
+        self.assertEqual(self.json_request("PUT", path, {"behavior": "income"})[0], 409)
+        self.assertEqual(self.json_request("PUT", path, {"name": "Renamed spending"})[0], 200)
+        self.assertEqual(self.json_request("PUT", f"/api/categories/{category_id}", {"behavior": "income", "category_type_id": type_id})[0], 400)
+        self.assertEqual(self.json_request("PUT", f"/api/categories/{category_id}", {"name": "Renamed budget"})[0], 200)
+        settings = self.json_request("GET", "/api/settings")[1]
+        self.assertEqual(next(c for c in settings["categories"] if c["id"] == category_id)["category_type_id"], type_id)
+        self.assertEqual(self.json_request("DELETE", path)[0], 200)
+        settings = self.json_request("GET", "/api/settings")[1]
+        self.assertFalse(next(t for t in settings["category_types"] if t["id"] == type_id)["active"])
+        self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Rejected budget", "group_name": "Custom", "category_type_id": type_id})[0], 400)
+        exported = self.json_request("GET", "/api/export")[1]
+        self.assertEqual(self.json_request("POST", "/api/restore", exported)[0], 200)
+        self.assertEqual(next(c for c in self.json_request("GET", "/api/settings")[1]["categories"] if c["id"] == category_id)["category_type_id"], type_id)
+
     def test_create_list_and_delete_transaction(self) -> None:
         status, body = self.request("POST", "/api/transactions", self.valid_transaction())
         self.assertEqual(status, 201)
@@ -856,11 +881,12 @@ class TransactionApiTests(unittest.TestCase):
         data["tables"].pop("plan_limits")
         data["tables"].pop("account_activity")
         data["tables"].pop("interest_postings")
+        data["tables"].pop("category_types")
         for table in ("transactions", "categories", "recurring"):
             for row in data["tables"][table]:
                 row.pop("is_family")
         for row in data["tables"]["categories"]:
-            row.pop("is_regular"), row.pop("inactive_from")
+            row.pop("is_regular"), row.pop("inactive_from"), row.pop("category_type_id")
             # O sürümlerde hazır kategorinin adı yanlış yazılmıştı.
             row["name"] = row["name"].replace("Dışarıda Yemek", "Dışarda Yemek")
         for row in data["tables"]["accounts"]:

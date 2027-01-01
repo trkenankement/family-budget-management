@@ -17,7 +17,7 @@ from investments import check_positions, linked_transfer, to_try, trade_cash_min
 from ledger import (FREQUENCIES, RECURRING_TX_FIELDS, installment_rows, post_recurring, save_installments,
     require_transfer_funds, save_split, validate_recurring, validate_transaction)
 from plan import check_rate_totals, close_year, set_year_rate
-from records import (save_kasa_expectation, save_member_limits, save_scenario_rules, closed_incomes, keep_closed_incomes, shaped_past, sync_member_income, validate_account, validate_category, validate_goal,
+from records import (save_kasa_expectation, save_member_limits, save_scenario_rules, closed_incomes, keep_closed_incomes, shaped_past, sync_member_income, validate_account, validate_category, validate_category_type, validate_goal,
     validate_goal_entry, validate_member, validate_role, validate_scenario)
 
 # Aynı bağlantılar hem Ayarlar'daki "kullanılıyor" bilgisi hem silme kararı için geçerlidir.
@@ -29,6 +29,7 @@ RESOURCES = {
     "accounts": ("accounts", validate_account, (
         ("transactions", "account_id"), ("transactions", "target_account_id"),
         ("recurring", "account_id"), ("recurring", "target_account_id"), ("assets", "account_id"), ("goals", "account_id"))),
+    "category_types": ("category_types", validate_category_type, (("categories", "category_type_id"),)),
     "categories": ("categories", validate_category, (
         ("transactions", "category_id"), ("recurring", "category_id"), ("plan_rates", "category_id"),
         ("year_closings", "target_category_id"), ("accounts", "saving_category_id"))),

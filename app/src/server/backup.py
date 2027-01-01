@@ -72,6 +72,14 @@ def check_restored(connection: sqlite3.Connection) -> None:
                                                        " SELECT 1 FROM sqlite_sequence WHERE name = :table AND seq >= :top",
                                                        {"top": 2**52, "table": table}).fetchone():
                 raise ApiError(400, f"{table} tablosunda geçersiz kimlik var")
+    if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_types t ON t.id = c.category_type_id"
+                          " WHERE t.id IS NULL OR t.behavior <> c.behavior LIMIT 1").fetchone():
+        raise ApiError(400, "Kategori türü bulunamadı ya da hesaplama davranışı uyuşmuyor")
+    for name, in connection.execute("SELECT name FROM category_types"):
+        try:
+            clean_name(name, "Kategori türü")
+        except ApiError:
+            raise ApiError(400, "Dosyada geçersiz kategori türü adı var") from None
     for rule in connection.execute("SELECT interest_rule, kind, track_balance, opening_date FROM accounts WHERE interest_rule IS NOT NULL"):
         interest.decode_rule(rule[0], rule[1], bool(rule[2]), rule[3])
     interest.check_postings(connection)

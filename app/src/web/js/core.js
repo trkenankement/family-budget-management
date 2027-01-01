@@ -37,6 +37,10 @@ const BEHAVIOR_LABELS = {
   personal_goal: "Kişisel hedef",
   income: "Gelir"
 };
+const categoryTypes = () => settings.category_types || [];
+const categoryType = (id) => categoryTypes().find((type) => type.id === Number(id));
+const categoryTypeName = (category) => categoryType(category.category_type_id)?.name || BEHAVIOR_LABELS[category.behavior];
+
 const ACCOUNT_KIND_LABELS = {
   nakit: "Nakit",
   banka: "Banka hesabı",
@@ -61,7 +65,7 @@ function applySettings(data) {
   regularIncome = new Set(data.categories.filter((category) => category.is_regular).map((category) => category.id));
   categories = data.categories
     .filter((category) => category.behavior !== "income")
-    .map((category) => ({ ...category, group: category.group_name, type: BEHAVIOR_LABELS[category.behavior], rate: category.rate_bp / 100 }));
+    .map((category) => ({ ...category, group: category.group_name, type: categoryTypeName(category), rate: category.rate_bp / 100 }));
 }
 
 // Bütçede gösterilen kategoriler: etkin olanlar ve bu ay harcaması olan pasifler.

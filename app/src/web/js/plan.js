@@ -106,7 +106,7 @@ function planRow(category, targets, year) {
   nameCell.appendChild(makeElement("span", "plan-category", category.name));
   if (!category.active) nameCell.appendChild(makeElement("span", "status-tag", "Pasif"));
   if (income && category.is_regular) nameCell.appendChild(makeElement("span", "kind-tag", "Düzenli"));
-  addCell(row, income ? BEHAVIOR_LABELS.income : category.behavior === "personal_goal" ? category.type : `${category.type}, ${category.is_family ? "aile" : "kişisel"}`, "type-label");
+  addCell(row, income ? categoryTypeName(category) : category.behavior === "personal_goal" ? category.type : `${category.type}, ${category.is_family ? "aile" : "kişisel"}`, "type-label");
   if (income) {
     ["—", "—", "—"].forEach((text) => addCell(row, text, "align-right"));
   } else {
@@ -208,8 +208,12 @@ function addYearCategory() {
   group.setAttribute("list", "settings-groups");
   const kind = document.createElement("select");
   kind.className = "year-category-kind";
-  [["family", "Aile harcaması"], ["personal", "Kişisel harcama"], ["reserve", "Birikim (sağlık, acil durum)"], ["investment_allocation", "Yatırım payı"], ["personal_goal", "Kişisel hedef"]]
-    .forEach(([value, text]) => kind.add(new Option(text, value)));
+  categoryTypes().filter((type) => type.active && type.behavior !== "income").forEach((type) => {
+    if (["expense", "donation"].includes(type.behavior)) {
+      kind.add(new Option(type.name + " (aile)", type.id + ":family"));
+      kind.add(new Option(type.name + " (kişisel)", type.id + ":personal"));
+    } else kind.add(new Option(type.name, String(type.id)));
+  });
   const first = makeElement("div", "form-row");
   first.append(field("Ad", input("year-category-name")), field("Grup", group));
   const second = makeElement("div", "form-row");
@@ -252,10 +256,10 @@ async function submitYear(event) {
   const rates = {};
   byId("year-rates").querySelectorAll("tr[data-category]").forEach((row) => { rates[row.dataset.category] = readRate(row.querySelector(".rate-input")); });
   const added = [...byId("year-new-categories").children].map((row) => {
-    const kind = row.querySelector(".year-category-kind").value;
-    const spending = kind === "family" || kind === "personal";
+    const [typeId, owner] = row.querySelector(".year-category-kind").value.split(":");
+    const type = categoryType(typeId);
     return { name: row.querySelector(".year-category-name").value.trim(), group_name: row.querySelector(".year-category-group").value.trim(),
-      behavior: spending ? "expense" : kind, is_family: kind === "family", rate_bp: readRate(row.querySelector(".rate-input")) };
+      category_type_id: type?.id, behavior: type?.behavior, is_family: owner === "family", rate_bp: readRate(row.querySelector(".rate-input")) };
   });
   try {
     const { year } = await sendSettings("POST", "years", null, { year: Number(byId("year-new").value), rates, categories: added });

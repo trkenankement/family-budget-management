@@ -525,6 +525,11 @@
             <button type="button" data-section="settings-auto-fx"><span>İnternetten piyasa verisi</span><strong id="privacy-market"></strong></button>
           </div>
         </section>
+        <section class="card" id="category-types-card" data-admin hidden>
+          <div class="card-header"><h2 class="card-title">Kategori türleri</h2><button type="button" class="btn btn-sm" id="category-type-add"><span data-icon="plus" class="icon-start"></span>Tür ekle</button></div>
+          <ul class="value-list" id="category-type-rows"></ul>
+          <p class="card-footer card-muted">Tür adları ve sıraları düzenlenebilir. Kullanılmış bir türün hesaplama davranışı korunur. Kategorileri Yıllık Plan'da tanımladığınız türlere bağlayın.</p>
+        </section>
         <section class="card">
           <div class="card-header"><h2 class="card-title">Görünen sayfalar</h2><span class="card-meta">Kapatılan sayfa menüden kalkar; kayıtlar silinmez</span></div>
           <ul class="value-list toggle-list" id="page-toggles"></ul>
@@ -908,7 +913,7 @@
         <div data-kind="categories">
           <div class="form-row">
             <label>Grup<input id="settings-group" autocomplete="off" name="group" list="settings-groups" maxlength="40" required></label>
-            <label>Tür<select id="settings-behavior" name="behavior"><option value="expense">Harcama</option><option value="donation">Bağış</option><option value="reserve">Birikim (sağlık, acil durum)</option><option value="investment_allocation">Yatırım payı</option><option value="personal_goal">Kişisel hedef</option><option value="income">Gelir türü</option></select></label>
+            <label>Tür<select id="settings-behavior" name="category_type_id" required></select></label>
           </div>
           <p class="field-help" id="settings-behavior-help" aria-live="polite"></p>
           <datalist id="settings-groups"></datalist>
@@ -917,6 +922,11 @@
           <label id="settings-family-field">Kimin harcaması<select id="settings-is-family" name="is_family"><option value="family">Aile (ortak)</option><option value="personal">Kişisel (üyelere eşit bölünür)</option></select></label>
           <p class="field-help" id="settings-family-help" aria-live="polite"></p>
           <label class="checkbox-label" id="settings-regular-field"><input type="checkbox" id="settings-is-regular"> Düzenli gelir (maaş gibi her ay beklenen)</label>
+        </div>
+        <div data-kind="category_types">
+          <label>Hesaplama davranışı<select id="settings-type-behavior" required><option value="expense">Harcama</option><option value="donation">Bağış</option><option value="reserve">Birikim</option><option value="investment_allocation">Yatırım payı</option><option value="personal_goal">Kişisel hedef</option><option value="income">Gelir</option></select></label>
+          <p class="field-help" id="settings-type-help" aria-live="polite"></p>
+          <label>Sıra<input id="settings-type-order" type="number" min="0" max="1000000" step="1"></label>
         </div>
         <div data-kind="goals">
           <label>Kimin hedefi<select id="settings-goal-member" name="goal_member"></select></label>

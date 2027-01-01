@@ -481,14 +481,53 @@ def keep_closed_kind(connection: sqlite3.Connection, current: sqlite3.Row, behav
         raise ApiError(409, f"Bu kategori kapatılan {closed} yılında kullanıldı; türü değiştirilemez. Yeni bir kategori ekleyip bunu pasifleştirin")
 
 
+def validate_category_type(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
+    """A household label is editable; the financial behavior of an in-use type is not."""
+    payload = require_object(payload)
+    behavior = payload.get("behavior", current["behavior"] if current else None)
+    if not isinstance(behavior, str) or behavior not in CATEGORY_BEHAVIORS:
+        raise ApiError(400, "Kategori türünün hesaplama davranışı geçersiz")
+    if current is not None and behavior != current["behavior"] and connection.execute(
+            "SELECT 1 FROM categories WHERE category_type_id = ?", (current["id"],)).fetchone():
+        raise ApiError(409, "Kullanılan türün hesaplama davranışı değiştirilemez; yeni bir tür ekleyin")
+    order = payload.get("sort_order", current["sort_order"] if current else None)
+    if order is None:
+        order = min(1_000_000, connection.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM category_types").fetchone()[0])
+    return {
+        "name": clean_new_name(connection, "category_types", payload.get("name", current["name"] if current else None), "Tür adı", current),
+        "behavior": behavior,
+        "active": clean_active(payload, current["active"] if current else 1),
+        "sort_order": clean_int(order, "Sıra", 0, 1_000_000),
+    }
+
+
+def resolve_category_type(connection: sqlite3.Connection, payload: dict, current: sqlite3.Row | None) -> tuple[int, str]:
+    """New clients choose a definition. Legacy behavior-only clients retain compatible types."""
+    if "category_type_id" in payload:
+        type_id = clean_int(payload["category_type_id"], "Kategori türü", 1, 2**52 - 1)
+        row = connection.execute("SELECT * FROM category_types WHERE id = ?", (type_id,)).fetchone()
+        if row is None or (not row["active"] and (current is None or current["category_type_id"] != type_id)):
+            raise ApiError(400, "Kategori türü bulunamadı ya da pasif")
+        if "behavior" in payload and payload["behavior"] != row["behavior"]:
+            raise ApiError(400, "Tür ve hesaplama davranışı uyuşmuyor")
+        return row["id"], row["behavior"]
+    behavior = payload.get("behavior", current["behavior"] if current else "expense")
+    if not isinstance(behavior, str) or behavior not in CATEGORY_BEHAVIORS:
+        raise ApiError(400, "Kategori davranışı geçersiz")
+    if current is not None and current["behavior"] == behavior and current["category_type_id"] is not None:
+        return current["category_type_id"], behavior
+    row = connection.execute("SELECT id FROM category_types WHERE behavior = ? AND active = 1 ORDER BY sort_order, id LIMIT 1", (behavior,)).fetchone()
+    if row is None:
+        raise ApiError(400, "Bu davranış için önce Ayarlar'dan etkin bir kategori türü tanımlayın")
+    return row["id"], behavior
+
+
 def validate_category(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
     payload = require_object(payload)
     name = clean_new_name(connection, "categories", payload.get("name", current["name"] if current else None), "Ad", current)
     if turkish_fold(name) == "transfer":
         raise ApiError(400, "\"Transfer\" adı ayrılmıştır")
-    behavior = payload.get("behavior", current["behavior"] if current else "expense")
-    if behavior not in CATEGORY_BEHAVIORS:
-        raise ApiError(400, "Kategori davranışı geçersiz")
+    type_id, behavior = resolve_category_type(connection, payload, current)
     if current is not None:
         keep_closed_kind(connection, current, behavior, payload.get("is_regular", bool(current["is_regular"])))
     rate = clean_int(payload.get("rate_bp", current["rate_bp"] if current else 0), "Oran", 0, 10000)
@@ -539,6 +578,7 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
         "name": name,
         "group_name": clean_name(payload.get("group_name", current["group_name"] if current else None), "Grup"),
         "behavior": behavior,
+        "category_type_id": type_id,
         "rate_bp": rate,
         "sort_order": sort_order,
         "active": active,
