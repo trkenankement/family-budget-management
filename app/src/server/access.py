@@ -699,7 +699,7 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
         if account["id"] in hidden:
             account.update(name=hidden[account["id"]], kind=None, name_hidden=True, created_on=None)
         if not viewer.sees_account(account["id"]):
-            account.update(private=True, balance_minor=None, track_balance=False, opening_balance_minor=0, opening_date=None,
+            account.update(private=True, saving_category_id=None, balance_minor=None, track_balance=False, opening_balance_minor=0, opening_date=None,
                            credit_limit_minor=None, statement_day=None, payment_day=None, used=True)
             account.pop("card", None)
             account.pop("interest", None)
@@ -722,6 +722,11 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
     if not viewer.sees_budget:
         for entry in result["kasa"]:
             entry["family_paid"] = {key: value for key, value in entry["family_paid"].items() if key == str(viewer.id)}
+    if not viewer.can_manage:
+        personal = {str(c["id"]) for c in result["categories"] if not c["is_family"]}
+        for amounts in result["savings"].values():
+            for key in personal:
+                amounts.pop(key, None)
     if not viewer.sees_kasa:
         result["kasa"], result["savings"] = own_kasa(viewer, result["kasa"]), {}
         result["kasa_expectations"] = [row for row in result["kasa_expectations"] if row["member_id"] == viewer.id]

@@ -195,7 +195,7 @@ function openSettingsDialog(kind, row, defaults = {}) {
     byId("settings-group").value = String(row?.category_group_id || groups.find((g) => g.name === defaults.group)?.id || groups[0]?.id || "");
     const typeSelect = byId("settings-behavior");
     const options = categoryTypes().filter((type) => type.active || type.id === row?.category_type_id);
-    typeSelect.replaceChildren(...options.map((type) => new Option(type.name + (type.active ? "" : " (pasif)"), String(type.id))));
+    typeSelect.replaceChildren(...options.map((type) => new Option(type.name + (type.is_family == null || type.behavior === "income" ? "" : type.is_family ? " (aile)" : " (kişisel)") + (type.active ? "" : " (pasif)"), String(type.id))));
     const selected = categoryType(row?.category_type_id) || options.find((type) => type.behavior === (row?.behavior || defaults.behavior || "expense"));
     typeSelect.value = selected ? String(selected.id) : (options[0] ? String(options[0].id) : "");
     const year = planYear();
@@ -510,13 +510,6 @@ function balanceWarning(id) {
   ].filter(Boolean).join(" ");
 }
 
-// Geçmiş aktarmalar hesabın bugünkü birikimine göre sayılır.
-function savingWarning(id, body) {
-  const before = settings.accounts.find((row) => row.id === id)?.saving_category_id || null;
-  return before && body.saving_category_id !== undefined && (body.saving_category_id || null) !== before
-    ? "Hesabın bağlı olduğu birikim değişiyor; geçmiş aylarda bu hesaba ayrılan para da yeni seçime göre sayılır." : "";
-}
-
 // Geçen yıl kaldırılan kategori geri açılınca, kapatılmamış yılın planında da yeniden yer alır.
 function reopenWarning(id, body) {
   const category = settings.categories.find((row) => row.id === id);
@@ -726,7 +719,7 @@ byId("settings-form").addEventListener("submit", async (event) => {
   }
   if (kind === "members" && id && !body.active && settings.members.find((m) => m.id === id)?.active
     && !await confirmAction(`${body.name} pasifleştirilsin mi?\n\nUygulamaya giremez, yeni kayıtlarda seçilemez; geliri ve kişi başına bölünen paydaki yeri gelecek aydan itibaren kalkar. Geçmiş kayıtları korunur, istediğiniz an yeniden etkinleştirebilirsiniz.`)) return;
-  const warning = [kind === "accounts" && id && !body.active ? balanceWarning(id) : "", kind === "accounts" && id ? savingWarning(id, body) : "",
+  const warning = [kind === "accounts" && id && !body.active ? balanceWarning(id) : "",
     kind === "categories" && id ? reopenWarning(id, body) : ""].filter(Boolean).join(" ");
   if (warning && !await confirmAction(`${warning} Devam edilsin mi?`)) return;
   try {

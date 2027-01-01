@@ -59,8 +59,8 @@ function renderYearClose(summary) {
     if (row.saved_minor !== undefined) name.appendChild(makeElement("small", "price-meta", row.is_family ? "Aile birikimi" : "Kişisel birikim"));
     addCell(tr, `%${formatRate(row.rate_bp / 100)}`, "align-right");
     addCell(tr, formatMoney(row.allocated_minor / 100), "align-right");
-    addCell(tr, row.saved_minor === undefined ? formatMoney(row.spent_minor / 100) : "Net katkı " + formatMoneySigned(row.saved_minor / 100), "align-right");
-    addCell(tr, formatMoneySigned(row.leftover_minor / 100), `align-right ${row.leftover_minor < 0 ? "over-text" : "amount-in"}`);
+    addCell(tr, row.saved_minor === undefined ? formatMoney(row.spent_minor / 100) : row.saved_minor === null ? "—" : formatMoneySigned(row.saved_minor / 100), "align-right");
+    addCell(tr, row.leftover_minor === null ? "—" : formatMoneySigned(row.leftover_minor / 100), `align-right ${row.leftover_minor < 0 ? "over-text" : "amount-in"}`);
     body.appendChild(tr);
   });
   if (!summary.categories.length && !summary.reserves.length) {

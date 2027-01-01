@@ -63,12 +63,17 @@ TABLES = (
 OPTIONAL_TABLES = (
     ("account_activity", "Hesap Hareket Geçmişi", "account_id effective_date active prior_visible"),
     ("interest_postings", "Faiz Tahakkukları", "id account_id transaction_id member_id category_id period_start period_end posted_date kind currency principal_minor annual_rate_bp day_basis withholding_bp principal_days gross_minor withholding_minor net_minor fingerprint posting_mode authorized_member_id authorized_date"),
+    ("category_groups", "Kategori Grupları", "id name sort_order active"),
+    ("category_types", "Kategori Türleri", "id name behavior is_family sort_order active"),
 )
 RULE_FIELDS = "kind principal_minor annual_rate_bp start_date end_date day_basis withholding_bp".split()
 RULE_SHEET_FIELDS = ["account_id", "name", *RULE_FIELDS]
 
 def financial_tables(connection, tables):
     result = list(TABLES)
+    if "category_groups" in tables:
+        extra = {"categories": " category_group_id category_type_id", "year_closings": " reserved_minor"}
+        result = [(table, name, fields + extra.get(table, "")) for table, name, fields in result]
     if any(row[1] == "interest_rule" for row in connection.execute("PRAGMA table_info(accounts)")):
         result = [(table,name,fields + " interest_rule" if table == "accounts" else fields)
                   for table,name,fields in result]
@@ -87,6 +92,7 @@ PORTFOLIO_FIELDS = "asset_id name symbol asset_type currency owner_member_id acc
 # Excel cells use base units, not internal scaled integers. Header suffixes
 # explicitly describe the scaling; source IDs and dates stay reconstructable.
 HEADER_NAMES = {
+    "category_group_id": "Kategori grubu ID", "category_type_id": "Kategori türü ID", "reserved": "Birikim ve yatırım payı",
     "native_balance":"Yerel bakiye", "reporting_currency":"Raporlama para birimi",
     "source_currency":"Kaynak para birimi", "target_currency":"Hedef para birimi",
     "source_native":"Kaynak yerel tutar", "target_native":"Hedef yerel tutar", "target_reporting":"Hedef rapor tutarı",

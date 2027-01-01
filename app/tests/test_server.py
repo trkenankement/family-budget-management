@@ -93,6 +93,30 @@ class TransactionApiTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_2027_01_database_json_and_sqlite_preserve_category_policy(self):
+        import backup
+        from unittest.mock import patch
+        path = config.DATA_DIR / "old-47.sqlite3"
+        with closing(sqlite3.connect(path, isolation_level=None)) as old:
+            db.apply_migrations(old, upto=47)
+            old.row_factory = sqlite3.Row
+            old.execute("UPDATE categories SET group_name='Eski grup', sort_order=311 WHERE behavior='personal_goal'")
+            fields = "id, name, group_name, sort_order, rate_bp, behavior, is_family, is_regular"
+            expected = [tuple(row) for row in old.execute(f"SELECT {fields} FROM categories ORDER BY id")]
+            tables = tuple(t for t in config.DATA_TABLES if t not in ("category_types", "category_groups"))
+            with patch.object(backup, "DATA_TABLES", tables):
+                exported = backup.export_data(old)
+            old.rollback()
+        for data, mime in [(path.read_bytes(), "application/vnd.sqlite3"), (json.dumps(exported).encode(), "application/json")]:
+            status, body, _ = self.raw("POST", "/api/restore", data, mime)
+            self.assertEqual(status, 200, body)
+            with db.database() as c:
+                self.assertEqual([tuple(row) for row in c.execute(f"SELECT {fields} FROM categories ORDER BY id")], expected)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM categories c JOIN category_groups g ON g.id=c.category_group_id"
+                                           " JOIN category_types t ON t.id=c.category_type_id"
+                                           " WHERE c.group_name=g.name AND c.behavior=t.behavior").fetchone()[0], len(expected))
+                self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
+
     def test_personal_investment_allocation_and_real_transfer(self):
         def request(method, path, payload=None, expected=200):
             status, body = self.json_request(method, "/api/" + path, payload)
@@ -164,6 +188,11 @@ class TransactionApiTests(unittest.TestCase):
         settings = self.json_request("GET", "/api/settings")[1]
         self.assertTrue(next(t for t in settings["category_types"] if t["id"] == type_id)["active"])
         self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Rejected budget", "group_name": "Custom", "category_type_id": -1})[0], 400)
+        unused = self.json_request("POST", "/api/category_types", {"name": "Unused", "behavior": "reserve"})[1]["id"]
+        self.assertEqual(self.json_request("PUT", f"/api/category_types/{unused}", {"sort_order": 0, "active": False})[0], 200)
+        self.assertEqual(self.json_request("POST", "/api/categories", {"name": "Inactive type", "group_name": "Custom",
+                                                                      "category_type_id": unused})[0], 400)
+        self.assertEqual(self.json_request("DELETE", f"/api/category_types/{unused}")[0], 200)
         exported = self.json_request("GET", "/api/export")[1]
         self.assertEqual(self.json_request("POST", "/api/restore", exported)[0], 200)
         self.assertEqual(next(c for c in self.json_request("GET", "/api/settings")[1]["categories"] if c["id"] == category_id)["category_type_id"], type_id)

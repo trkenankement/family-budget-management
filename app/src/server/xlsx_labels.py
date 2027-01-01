@@ -26,6 +26,7 @@ CODES = {
 }
 
 SHEETS_EN = {
+    "Kategori Grupları": "Category Groups", "Kategori Türleri": "Category Types",
     "Bilgi": "About", "Aile": "Household", "Rol Adları": "Role Names", "Üyeler": "Members", "Üye Gelirleri": "Member Income",
     "Kasa Katkı Planı": "Fund Contribution Plan", "Hesaplar ve Kartlar": "Accounts and Cards", "Kategoriler": "Categories",
     "Üye Limitleri": "Member Limits", "Plan Yılları": "Plan Years", "Yıllık Oranlar": "Yearly Rates",
@@ -40,6 +41,7 @@ SHEETS_EN = {
 SUFFIXES_EN = {" (tutar)": " (amount)", " (birim)": " (units)", " (hassas birim)": " (precise units)", " (%)": " (%)"}
 
 HEADERS_EN = {
+    "category_group_id": "Category group ID", "category_type_id": "Category type ID", "reserved": "Savings and investment allocation",
     "alan": "Field", "değer": "Value",
     "native_balance": "Local balance", "reporting_currency": "Reporting currency", "source_currency": "Source currency",
     "target_currency": "Target currency", "source_native": "Source local amount", "target_native": "Target local amount",

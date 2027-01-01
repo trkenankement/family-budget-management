@@ -567,7 +567,11 @@ def resolve_category_type(connection: sqlite3.Connection, payload: dict, current
         raise ApiError(400, "Kategori davranışı geçersiz")
     if current is not None and current["behavior"] == behavior and current["category_type_id"] is not None:
         return current["category_type_id"], behavior
-    row = connection.execute("SELECT id FROM category_types WHERE behavior = ? AND active = 1 ORDER BY sort_order, id LIMIT 1", (behavior,)).fetchone()
+    family = behavior in SAVING_BEHAVIORS or (behavior in ("expense", "donation") and
+                                            bool(payload.get("is_family", current["is_family"] if current else False)))
+    row = connection.execute("SELECT id FROM category_types WHERE behavior = ? AND active = 1"
+                             " AND (is_family IS NULL OR is_family = ?) ORDER BY is_family IS NOT NULL, sort_order, id LIMIT 1",
+                             (behavior, family)).fetchone()
     if row is None:
         raise ApiError(400, "Bu davranış için önce Ayarlar'dan etkin bir kategori türü tanımlayın")
     return row["id"], behavior

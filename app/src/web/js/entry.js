@@ -297,7 +297,7 @@ function updateSplitRemaining() {
 const installmentCount = () => (byId("installment-field").hidden ? 1 : Number(byId("transaction-installments").value) || 1);
 
 // Birikim kutusu olan etkin hesaplar ("Birikime / yatırıma ayır" bunlara aktarır).
-const savingBoxes = () => settings.accounts.filter((a) => a.active && a.saving_category_id && !a.is_kasa && a.kind !== "kredi_karti");
+const savingBoxes = () => settings.accounts.filter((a) => a.active && !a.private && a.saving_category_id && !a.is_kasa && a.kind !== "kredi_karti");
 
 function fillTargetAccounts(type, keepId) {
   const select = byId("transaction-target");

@@ -124,8 +124,8 @@ def apply_write(connection: sqlite3.Connection, method: str, resource: str, item
     if resource == "categories" and viewer is not None and not viewer.is_admin and values.pop("_new_group", False):
         raise ApiError(403, "Grup oluşturmak için yönetici yetkisi gerekir")
     if resource == "categories" and current is not None and viewer is not None and not viewer.is_admin \
-            and values["is_family"] and not current["is_family"]:
-        # Birikim türleri kendiliğinden aileye aittir: türü değiştirip geri almak da kategoriyi aileye çevirirdi.
+            and values["is_family"] != current["is_family"]:
+        # A selected type may change ownership even if the payload omitted is_family.
         raise ApiError(403, access.FAMILY_ADMIN_ONLY)
     # Kendi tablosunda durmayan değerler (gelir geçmişi, senaryo kuralları, yıl oranı) alt çizgiyle başlar.
     extras = {key: values.pop(key) for key in list(values) if key.startswith("_")}
@@ -479,6 +479,10 @@ def distribute_savings(connection: sqlite3.Connection, payload: object, viewer: 
             raise ApiError(400, "Birikim hesabı, kaynaktan farklı bir aile hesabı olmalıdır")
         if account["saving_category_id"] not in (None, category["id"]):
             raise ApiError(400, f"{account['name']} başka bir birikim kutusunda")
+        if account["saving_category_id"] is None and connection.execute(
+                "SELECT 1 FROM transactions WHERE transaction_type = 'transfer' AND :id IN (account_id, target_account_id)",
+                {"id": account["id"]}).fetchone():
+            raise ApiError(409, "Geçmiş aktarımları korumak için yeni bir birikim hesabı açın")
         connection.execute("UPDATE accounts SET saving_category_id = ? WHERE id = ?", (category["id"], account["id"]))
         _, body = apply_write(connection, "POST", "transactions", None, {
             "title": f"{category['name']} birikimi"[:TEXT_LIMITS["title"]], "transaction_date": payload.get("date"),

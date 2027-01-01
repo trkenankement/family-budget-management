@@ -83,6 +83,13 @@ def check_restored(connection: sqlite3.Connection) -> None:
                           " WHERE c.behavior NOT IN ('reserve','investment_allocation') OR c.is_family <> (a.owner_member_id IS NULL)"
                           " OR (c.is_family = 0 AND a.is_kasa = 1)").fetchone():
         raise ApiError(400, "Birikim hesabının sahipliği uyuşmuyor")
+    if connection.execute("SELECT 1 FROM category_types WHERE (behavior IN ('income','personal_goal') AND is_family IS NOT 0)"
+                          " OR (behavior IN ('reserve','investment_allocation') AND is_family IS NULL)").fetchone():
+        raise ApiError(400, "Geçersiz kategori türü sahipliği")
+    if connection.execute("SELECT 1 FROM transactions t JOIN accounts a ON a.id IN (t.account_id,t.target_account_id)"
+                          " WHERE t.transaction_type='transfer' AND a.saving_category_id IS NOT NULL"
+                          " AND a.owner_member_id IS NOT NULL AND t.member_id IS NOT a.owner_member_id").fetchone():
+        raise ApiError(400, "Kişisel birikim aktarımının sahibi uyuşmuyor")
     for name, in connection.execute("SELECT name FROM category_types UNION ALL SELECT name FROM category_groups"):
         try:
             clean_name(name, "Kategori türü")

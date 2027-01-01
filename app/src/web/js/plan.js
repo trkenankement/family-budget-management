@@ -10,8 +10,10 @@ const activePeople = () => members.filter((member) => member.active).length;
 
 // ---- Kişisel sınır: kişisel kategorinin aylık bütçesi etkin üyelere eşit bölünür ----
 // Yönetici bir üyeye sabit sınır yazdıysa o geçerlidir. Kişisel hedefte pay ocaktan beri birikir; diğerlerinde her ay yeniden başlar.
-const fixedLimit = (memberId, month, categoryId) => settings.fixed_limits?.[month]?.[memberId]?.[categoryId];
-const memberLimit = (memberId, month, categoryId) => fixedLimit(memberId, month, categoryId) ?? settings.limits?.[month]?.[categoryId];
+const fixedLimit = (memberId, month, categoryId) => settings.configured_limits && month === settings.today?.slice(0, 7)
+  ? settings.configured_limits[memberId]?.[categoryId] ?? undefined
+  : settings.fixed_limits?.[month]?.[memberId]?.[categoryId];
+const memberLimit = (memberId, month, categoryId) => settings.fixed_limits?.[month]?.[memberId]?.[categoryId] ?? settings.limits?.[month]?.[categoryId];
 function personalLimits(member, month = selectedMonth) {
   const since = `${month.slice(0, 4)}-01`;
   return categories.filter((category) => memberLimit(member.id, month, category.id) !== undefined).map((category) => {
@@ -19,7 +21,7 @@ function personalLimits(member, month = selectedMonth) {
     const yearly = saving || category.behavior === "personal_goal";
     const months = yearly ? yearMonths(Number(month.slice(0, 4))).filter((m) => m <= month) : [month];
     const limit = months.reduce((sum, m) => sum + (memberLimit(member.id, m, category.id) || 0), 0) / 100;
-    const boxes = new Set(settings.accounts.filter((a) => a.saving_category_id === category.id && a.owner_member_id === member.id).map((a) => a.id));
+    const boxes = new Set((settings.accounts || []).filter((a) => a.saving_category_id === category.id && a.owner_member_id === member.id).map((a) => a.id));
     const spent = saving ? transactions.filter((t) => t.type === "transfer" && t.memberId === member.id && months.includes(t.date.slice(0, 7)))
       .reduce((sum, t) => sum + t.amount * (Number(boxes.has(t.targetAccountId)) - Number(boxes.has(t.accountId))), 0)
       : transactions.filter((t) => t.type === "expense" && !t.family && t.memberId === member.id && t.categoryId === category.id

@@ -126,6 +126,14 @@ def load_settings(connection: sqlite3.Connection, viewer: access.Viewer | None =
     result["investment_flow"] = investment_flow(connection, today)
     result["plan_years"] = plan_years(connection)
     result["limits"], result["fixed_limits"] = personal_limits(connection, today)
+    # A computed member share must never be written back as a fixed limit by the editor.
+    if viewer is None or viewer.can_manage:
+        configured = {}
+        for member, category, amount in connection.execute(
+                "SELECT member_id, category_id, amount_minor FROM member_limits WHERE effective_month <= ? ORDER BY effective_month",
+                (this_month,)):
+            configured.setdefault(str(member), {})[str(category)] = amount
+        result["configured_limits"] = configured
     result["closings"] = [dict(row) for row in connection.execute("SELECT * FROM year_closings ORDER BY year")]
     plan_rates: dict[str, dict[str, int]] = {}
     for row in connection.execute("SELECT year, category_id, rate_bp FROM plan_rates"):
