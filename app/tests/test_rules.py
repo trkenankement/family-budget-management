@@ -78,6 +78,10 @@ class RandomRulesTests(unittest.TestCase):
                    "transaction_date": some_day(rng),
                    "amount_minor": rng.choice([1, rng.randrange(1, 1000), rng.randrange(1, 5_000_000)]),
                    "account_id": rng.choice(self.accounts + self.cards * 3)}
+        # Başarılı hareketlerin hacmini koru. Uyumsuz çiftlerin reddi test_access içinde sınanıyor.
+        owner = connection.execute("SELECT owner_member_id FROM accounts WHERE id = ?", (payload["account_id"],)).fetchone()[0]
+        if owner is not None:
+            payload["member_id"] = owner
         if kind == "transfer":
             payload["target_account_id"] = rng.choice(self.accounts + self.cards * 3)
             return payload
@@ -91,7 +95,7 @@ class RandomRulesTests(unittest.TestCase):
                 payload.update(refund_of=original["id"], amount_minor=max(1, original["amount_minor"] // rng.choice([1, 2])),
                                transaction_date=max(payload["transaction_date"], original["transaction_date"]))
         elif kind == "expense" and rng.random() < .25:
-            payload.update(account_id=self.cards[0], installments=rng.randrange(1, 13))
+            payload.update(account_id=self.cards[0], member_id=self.members[0], installments=rng.randrange(1, 13))
         elif kind == "expense" and rng.random() < .2:
             amounts = [rng.randrange(1, 90_000) for _ in range(rng.randrange(1, 5))]
             payload.update(amount_minor=sum(amounts), splits=[{"category_id": rng.choice(self.spend), "amount_minor": part} for part in amounts])

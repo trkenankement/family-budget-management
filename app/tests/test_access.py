@@ -77,6 +77,22 @@ class RoleTests(unittest.TestCase):
                 self.assertIn(status, (400, 403, 404), (member, key))
         self.assertEqual(self.snapshot(), before)
 
+    def test_entry_member_and_source_are_checked_together(self):
+        entry = {"title": "Market", "transaction_type": "expense", "amount_minor": 12505,
+                 "transaction_date": DAY, "member_id": MEMBER, "account_id": 60 + MEMBER, "category": "Mutfak"}
+        def send(actor, **changes):
+            return self.call("POST", "/api/transactions", {**entry, **changes}, self.cookies[actor])[0]
+        for actor in (FULL, LIMITED):
+            self.assertEqual(send(actor, account_id=61), 403)
+            self.assertEqual(send(actor, member_id=None, member_name=f"Üye {MEMBER}", account_id=61), 403)
+        self.assertEqual(send(1, account_id=60), 400)
+        self.assertEqual(send(1, account_id=None, account_name="Hesap 60"), 400)
+        self.assertEqual(send(1, account_id=61), 201)
+        self.assertEqual(send(MEMBER, account_id=61), 201)
+        with db.database() as connection:
+            rows = connection.execute("SELECT member_id, SUM(amount_minor) FROM transactions GROUP BY member_id")
+            self.assertEqual(dict(rows), {MEMBER: 25010})
+
     def test_only_admin_can_manage_definitions(self):
         for member in (FULL, MEMBER, LIMITED):
             for kind in ("category_types", "category_groups"):
@@ -192,7 +208,7 @@ class RoleTests(unittest.TestCase):
             category = connection.execute("SELECT id FROM categories WHERE behavior = 'expense' AND is_family = 1 AND active = 1").fetchone()[0]
             connection.execute("INSERT INTO accounts (id, name, kind) VALUES (71, 'Ortak birikim', 'banka')")
         spending = {"title": "Pazar", "transaction_type": "expense", "transaction_date": DAY, "amount_minor": 500, "category_id": category}
-        family = {**spending, "member_id": 1, "account_id": 61}
+        family = {**spending, "member_id": FULL, "account_id": 61}
         transfer = {"title": "Aktarma", "transaction_type": "transfer", "transaction_date": DAY, "amount_minor": 700,
                     "member_id": FULL, "account_id": 61, "target_account_id": 71}
         own = {**spending, "member_id": MEMBER, "account_id": 61}

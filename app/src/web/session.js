@@ -73,7 +73,7 @@ function controlsAccount(id) {
 const ownsAccount = (id) => settings.accounts.find((item) => item.id === id)?.owner_member_id === viewerId();
 // Yetkisi olmayan üye yalnız kendi adına yazılı kaydı değiştirir: kendi hesabındakileri ve ortak hesaptan yaptığı harcamaları
 // (sunucu da aynısını uygular). `type` verilmeyen kayıtlar (tekrar kuralları) yalnız kendi hesabından değişir.
-const canChangeRecord = (memberId, accountId, type) => controlsAccount(accountId)
+const canChangeRecord = (memberId, accountId, type) => (isAdmin() || memberId === viewerId()) && controlsAccount(accountId)
   && (canManage() || (memberId === viewerId() && (ownsAccount(accountId) || (type === "expense" && isSharedSpending(accountId)))));
 // Sahipsiz ya da kasa olan, birikim kutusu olmayan hesap: aile adına harcama buradan yazılabilir.
 const isSharedSpending = (id) => {

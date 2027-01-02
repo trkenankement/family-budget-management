@@ -327,7 +327,9 @@ test("açık katkı formu rol değişikliğinde güncellenir", () => using("orne
   await user.show("kasa");
   await user.press("open-transaction");
   user.fill("transaction-type", "transfer");
-  user.fill("transaction-member", member.id);
+  assert.equal(user.get("transaction-member").value, String(member.id));
+  assert.equal(user.get("transaction-member").options.length, 1);
+  assert.equal(user.visible(user.get("transaction-member")), false);
   user.fill("transaction-account", source);
   user.fill("transaction-target", kasa);
   user.fill("transaction-amount", "7,77");

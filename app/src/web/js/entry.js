@@ -67,7 +67,7 @@ function restoreDraft() {
   const original = draft.id ? transactions.find((t) => t.id === draft.id) : null;
   if (draft.id && !original) return;
   openDialog(original || { type: draft.type, contributionMemberId: draft.contributionMemberId,
-    memberId: draft.contributionMemberId });
+    memberId: draft.contributionMemberId || Number(draft.fields[DRAFT_FIELDS.indexOf("member")]) });
   if (draft.parts) setSplitMode(true, draft.parts.map((part) => ({ ...part, amount: part.amount || 0 })));
   DRAFT_FIELDS.forEach((name, index) => { byId(`transaction-${name}`).value = draft.fields[index]; });
   byId("transaction-outside").checked = Boolean(draft.outside);
@@ -82,6 +82,7 @@ function openDialog(transaction) {
   resetForm();
   if (transaction && transaction.id) {
     editingId = transaction.id;
+    editingTransaction = transaction;
     byId("dialog-title").textContent = "İşlemi düzenle";
     byId("repeat-field").hidden = true;
     const formType = isRefund(transaction) ? "refund" : savingMove(transaction)?.saved ? "saving" : transaction.type;
@@ -101,7 +102,6 @@ function openDialog(transaction) {
     byId("transaction-target").value = String(transaction.targetAccountId ?? "");
     byId("transaction-description").value = transaction.title;
     byId("transaction-outside").checked = transaction.outsideBudget;
-    editingTransaction = transaction;
     toggleInstallments();
     if (transaction.installmentGroup) {
       // Taksitli alışveriş bütün olarak düzenlenir: toplam tutar ve ilk taksit tarihi.
@@ -126,8 +126,8 @@ function openDialog(transaction) {
     if (transaction.categoryId) byId("transaction-category").value = String(transaction.categoryId);
     if (transaction.amount) byId("transaction-amount").value = formatSigned(transaction.amount);
     byId("transaction-date").value = transaction.date || currentDateValue();
-    if (transaction.memberId) byId("transaction-member").value = String(transaction.memberId);
-    if (contributionMemberId) fillSourceAccounts(null);
+    if (transaction.memberId && isAdmin()) byId("transaction-member").value = String(transaction.memberId);
+    fillSourceAccounts(null);
     if (transaction.accountId) byId("transaction-account").value = String(transaction.accountId);
     if (transaction.targetAccountId) byId("transaction-target").value = String(transaction.targetAccountId);
     byId("transaction-description").value = transaction.title || "";
@@ -489,7 +489,7 @@ function fillRefundOptions(selectedId, selfId) {
   select.replaceChildren(new Option("Bağımsız iade", ""));
   const refunded = refundTotals(selfId);
   const choices = transactions
-    .filter((t) => t.type === "expense" && t.amount > 0 && t.id && !t.private && controlsAccount(t.accountId) && (canManage() || t.memberId === viewerId()) && t.id !== selfId && (!t.installmentGroup || t.id === t.installmentGroup)
+    .filter((t) => t.type === "expense" && t.amount > 0 && t.id && !t.private && controlsAccount(t.accountId) && (isAdmin() || t.memberId === viewerId()) && t.id !== selfId && (!t.installmentGroup || t.id === t.installmentGroup)
       && (t.id === selectedId || !refunded.has(t.id) || refunded.get(t.id) < Math.round(purchaseTotal(t) * 100)))
     .sort(compareNewestFirst);
   // Seçili harcama ne kadar eski olursa olsun listede kalır; yoksa kaydederken iadenin bağı kopardı.
@@ -503,6 +503,7 @@ function applyRefundOriginal() {
   if (!original) return;
   if ([...byId("transaction-category").options].some((o) => o.value === String(original.categoryId))) byId("transaction-category").value = String(original.categoryId);
   if (original.memberId) byId("transaction-member").value = String(original.memberId);
+  fillSourceAccounts(null);
   if (original.accountId && controlsAccount(original.accountId)) byId("transaction-account").value = String(original.accountId);
   describeEntry();
   if (!byId("transaction-description").value.trim()) byId("transaction-description").value = inLanguage("{0} iadesi", original.title).slice(0, 80);
@@ -558,10 +559,11 @@ async function deleteTransaction(transaction) {
 function populateFormOptions(transaction) {
   const memberSelect = byId("transaction-member");
   memberSelect.replaceChildren();
-  const members = canManage() ? settings.members : settings.members.filter((m) => m.id === viewerId());
+  memberSelect.closest("label").hidden = !isAdmin();
+  const members = isAdmin() ? settings.members : settings.members.filter((m) => m.id === viewerId());
   optionsFor(members, transaction ? transaction.memberId : null, (m) => m.name).forEach((option) => memberSelect.add(option));
-  fillSourceAccounts(transaction ? transaction.accountId : null);
-  if (!transaction && viewerId()) memberSelect.value = String(viewerId());
+  if (transaction || viewerId()) memberSelect.value = String(transaction?.memberId || viewerId());
+  fillSourceAccounts(transaction?.accountId);
   if (!transaction) chooseUsualAccount();
   const ready = settings.members.some((m) => m.active) && settings.accounts.some((a) => a.active);
   byId("setup-hint").hidden = ready;
@@ -590,10 +592,11 @@ function refreshEntryPermissions() {
   const editable = !editingId || Boolean(current && canChangeRecord(current.memberId, current.accountId, current.type));
   const form = byId("transaction-form");
 
-  const allowedMembers = canManage() ? settings.members : settings.members.filter((row) => row.id === viewerId());
+  member.closest("label").hidden = !isAdmin();
+  const allowedMembers = isAdmin() ? settings.members : settings.members.filter((row) => row.id === viewerId());
   member.replaceChildren(...optionsFor(allowedMembers, editable ? current?.memberId : null, (row) => row.name));
   member.required = true;
-  member.value = chosen[0];
+  member.value = isAdmin() ? chosen[0] : String(viewerId());
   const keptSource = current && editable && mayRecordFrom(current.accountId, type === "saving" ? "transfer" : type) ? current.accountId : null;
   fillSourceAccounts(keptSource);
   source.value = chosen[1];
@@ -626,11 +629,13 @@ function chooseUsualAccount() {
 // Üye değişince önceki kişinin hesabı ya da kartı seçili kalmaz; kasa ve ortak hesap herkes için geçerlidir.
 function clearOtherMemberSource() {
   const select = byId("transaction-account");
-  const account = settings.accounts.find((row) => row.id === Number(select.value));
-  const member = Number(byId("transaction-member").value);
-  if (contributionMemberId || byId("transaction-type").value === "refund" || !account?.owner_member_id || account.is_kasa || account.owner_member_id === member) return;
-  if (![...select.options].some((option) => !option.value)) select.prepend(new Option("Hesap seçin", ""));
-  select.value = "";
+  const previous = select.value;
+  fillSourceAccounts(editingTransaction?.accountId);
+  if (previous && select.value !== previous && select.options.length) {
+    select.prepend(new Option("Hesap seçin", ""));
+    select.value = "";
+  }
+  if (byId("transaction-type").value === "refund") byId("transaction-refund-of").value = "";
   toggleInstallments();
 }
 
@@ -639,6 +644,7 @@ function fillSourceAccounts(keepId) {
   const select = byId("transaction-account");
   const chosen = select.value;
   const type = byId("transaction-type").value || "expense";
+  const member = Number(byId("transaction-member").value);
   const boxes = new Set(type === "saving" ? savingBoxes().map((account) => account.id) : []);
   select.replaceChildren();
   const eligible = (id) => {
@@ -647,6 +653,21 @@ function fillSourceAccounts(keepId) {
       && (!fxForeignAccount(a) || (!contributionMemberId && a.fx_transfer_eligible===true && ["transfer","income","expense"].includes(type))) && !boxes.has(id) && mayRecordFrom(id, type === "saving" ? "transfer" : type);
   };
   if (contributionMemberId) select.add(new Option("Üyenin kaynak hesabını seçin", ""));
-  addAccountOptions(select, contributionMemberId ? null : keepId, eligible, undefined, !contributionMemberId);
+  const shared = (a) => a.is_kasa || !a.owner_member_id;
+  const kept = settings.accounts.find((a) => a.id === keepId && (a.owner_member_id === member ||
+    shared(a) || (editingTransaction?.memberId === member && editingTransaction.accountId === keepId)));
+  const allowed = settings.accounts.filter((a) => !a.name_hidden && ((a.active && eligible(a.id)
+    && (shared(a) || a.owner_member_id === member)) || a === kept));
+  const add = (label, rows) => {
+    if (!rows.length) return;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    group.append(...optionsFor(rows, kept?.id, (a) => a.name + (fxForeignAccount(a) ? " (" + a.currency + ")" : "")));
+    select.appendChild(group);
+  };
+  Object.entries(ACCOUNT_KIND_LABELS).forEach(([kind, label]) =>
+    add(label, allowed.filter((a) => !shared(a) && a.kind === kind)));
+  add("Ortak hesaplar", allowed.filter(shared));
+  if (!allowed.length) select.replaceChildren(new Option("Bu üye ve işlem için uygun hesap yok", ""));
   if ([...select.options].some((option) => option.value === chosen)) select.value = chosen;
 }

@@ -6,6 +6,7 @@ const PAGE_SIZE = 200;
 const emptyFilter = () => ({ text: "", scope: "month", account: "", member: "", category: "", type: "", from: "", to: "", min: "", max: "" });
 const FILTER_FIELDS = Object.keys(emptyFilter());
 let txFilter = emptyFilter();
+let inactiveMemberFilter = "";
 let txShown = PAGE_SIZE;
 
 // Türkçe harfler sade yazılsa da bulunur: "dogalgaz", "Doğalgaz" ile eşleşir.
@@ -80,6 +81,10 @@ function fillFilterSelect(id, groups, value) {
 // Filtre seçenekleri pasif kayıtları da içerir; eski işlemler onlarla bulunur.
 function fillFilterOptions() {
   fillFilterSelect("filter-account", Object.entries(ACCOUNT_KIND_LABELS).map(([kind, label]) => [label, settings.accounts.filter((a) => a.kind === kind)]), txFilter.account);
+  // Pasif üyeyi geçmiş kayıtları için yeniden seçmek mümkün. Geçersiz eski seçimi taşıma.
+  const member = settings.members.find((row) => row.id === Number(txFilter.member));
+  if (txFilter.member && (!member || (!member.active && inactiveMemberFilter !== txFilter.member))) txFilter.member = "";
+  if (!txFilter.member) inactiveMemberFilter = "";
   fillFilterSelect("filter-member", [["", settings.members]], txFilter.member);
   const groups = new Map();
   settings.categories.forEach((category) => {
@@ -100,6 +105,7 @@ function renderFiltered() {
 
 function setFilter(values) {
   txFilter = { ...emptyFilter(), ...values };
+  inactiveMemberFilter = "";
   FILTER_FIELDS.forEach((key) => { byId(`filter-${key}`).value = txFilter[key]; });
   byId("filter-amount-toggle").setAttribute("aria-expanded", String(Boolean(txFilter.min || txFilter.max)));
   txShown = PAGE_SIZE;
@@ -114,6 +120,7 @@ function showTransactions(values) {
 
 FILTER_FIELDS.forEach((key) => byId(`filter-${key}`).addEventListener("input", (event) => {
   txFilter[key] = event.target.value;
+  if (key === "member") inactiveMemberFilter = settings.members.some((m) => !m.active && m.id === Number(txFilter.member)) ? txFilter.member : "";
   txShown = PAGE_SIZE;
   renderFiltered();
 }));

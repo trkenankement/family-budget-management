@@ -33,13 +33,32 @@ test("işlemde üye değişince önceki üyenin hesabı seçili kalmaz", () => u
     page.fill("transaction-member", other.id);
     assert.equal(source.value, "", type);
     assert.equal(source.checkValidity(), false, type);
-    // Ödemeyi yine o hesap yaptıysa bilerek yeniden seçilebilir.
-    page.fill("transaction-account", own.id);
-    assert.equal(source.value, String(own.id), type);
+    assert.ok(!Array.from(source.options).some((o) => o.value === String(own.id)), type);
+    assert.ok(Array.from(source.options).every((o) => {
+      const account = accounts.find((a) => a.id === Number(o.value));
+      return !account || !account.owner_member_id || account.is_kasa || account.owner_member_id === other.id;
+    }));
   }
   page.fill("transaction-type", "expense");
   page.fill("transaction-account", shared.id);
   page.fill("transaction-member", own.owner_member_id);
   assert.equal(source.value, String(shared.id));
+  await page.press("cancel-dialog");
+  await page.show("transactions");
+  await page.press("filter-toggle");
+  const w = page.dom.window;
+  const filter = page.get("filter-member");
+  page.fill("filter-member", other.id);
+  page.fill("filter-account", shared.id);
+  w.eval("settings").members.find((m) => m.id === other.id).active = false;
+  w.fillFilterOptions();
+  assert.equal(filter.value, "");
+  assert.equal(page.get("filter-account").value, String(shared.id));
+  page.fill("filter-member", other.id);
+  w.fillFilterOptions();
+  assert.equal(filter.value, String(other.id));
+  w.eval("settings").members = members.filter((m) => m.id !== other.id);
+  w.fillFilterOptions();
+  assert.equal(filter.value, "");
   page.done();
 }));
