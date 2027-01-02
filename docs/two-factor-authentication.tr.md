@@ -4,7 +4,7 @@
 
 ## Kullanım
 
-Benim Sayfam > İki adımlı giriş bölümünden açın. Önce mevcut PIN'iniz ya da yönetici şifreniz istenir. Telefonunuzdaki doğrulama uygulamasına QR kodunu okutun (ya da anahtarı elle ekleyin), sonra uygulamanın altı haneli kodunu girin. Kurulum ancak bu doğrulama başarılı olunca etkinleşir. Uygulama doğrulama kodu üretmek için internete bağlanmaz.
+Kişisel Ayarlar > İki adımlı giriş bölümünden açın. Önce mevcut PIN'iniz ya da yönetici şifreniz istenir. Telefonunuzdaki doğrulama uygulamasına QR kodunu okutun (ya da anahtarı elle ekleyin), sonra uygulamanın altı haneli kodunu girin. Kurulum ancak bu doğrulama başarılı olunca etkinleşir. Uygulama doğrulama kodu üretmek için internete bağlanmaz.
 
 2FA, yönetici rolündeki aile üyeleri dahil kendi PIN ya da şifresi olan aile üyelerinde kullanılabilir. Eski sürümlerden kalan ayrı yönetici hesabı giriş yapmaya ve yetkili üye işlemlerine devam eder, fakat kendi 2FA kaydı açamaz. Yönetici olarak 2FA kullanmak için bir aile üyesine Yönetici rolü verip o üyeyle giriş yapın; yeni hesabın girişini ve 2FA kurulumunu doğruladıktan sonra eski ayrı hesabı kaldırabilirsiniz.
 

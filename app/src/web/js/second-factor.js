@@ -1,4 +1,4 @@
-// Benim Sayfam > İki adımlı giriş: şifreden sonra telefondaki doğrulama uygulamasının kodu istenir.
+// Kişisel Ayarlar > İki adımlı giriş: şifreden sonra telefondaki doğrulama uygulamasının kodu istenir.
 
 const SECOND_MODES = {
   open: {

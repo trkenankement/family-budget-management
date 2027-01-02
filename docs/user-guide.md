@@ -19,7 +19,8 @@ To explore the app separately from your records, enable the example household un
 | Page | What to do |
 |---|---|
 | Overview | Inspect the selected month's income, spending, remaining budget and upcoming payments. Record or skip a recurring payment. |
-| My Page | Review personal spending limits, accounts, cards and goals; choose sharing, theme, language, password and optional two-factor authentication. |
+| My Page | Review personal spending limits, accounts, cards and goals. |
+| Personal settings | Choose sharing, theme, language, password and optional two-factor authentication. |
 | Transactions | Record income, expenses, transfers, refunds, savings allocations and recurring transactions. Search/filter or undo a recent deletion. |
 | Cards | Set statement date, due date and credit limit. Record a payment after paying the bank; this is not a second expense. Future instalments are included in limit checks. |
 | Payment Calendar | View bills, rent, card payments, instalments and income. Mark a due payment recorded or skipped. Estimates subtract payments already made before the statement closes. |
@@ -99,7 +100,7 @@ Reports include annual category and income totals, expenses net of refunds, and 
 | Member | Household budget, treasury, investments, shared records | Own records |
 | Limited member | Own records and spending limits | Own records |
 
-Private records are not visible to other members except administrators; budget-authorized members see aggregate category spending. A member may choose sharing under My Page. See [Two-factor authentication](two-factor-authentication.md) and [Privacy](privacy.md).
+Private records are not visible to other members except administrators; budget-authorized members see aggregate category spending. A member may choose sharing under Personal settings. See [Two-factor authentication](two-factor-authentication.md) and [Privacy](privacy.md).
 
 ## Backup, encryption and data health
 

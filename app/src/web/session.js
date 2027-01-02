@@ -368,6 +368,7 @@ function showLogin(mode) {
 async function startSession() {
   session = await sessionRequest("GET", "api/session");
   const signedIn = session.member_id !== null && session.member_id !== undefined;
+  if (signedIn) selectThemeOwner(session.member_id);
   if (session.sealed) showLogin("sealed");
   else if (!session.has_admin && session.can_create_admin) showLogin("setup");
   else if (!signedIn && (session.has_admin || session.members.length)) showLogin("choose");
@@ -441,7 +442,7 @@ function blockUnprotectedDownload(event) {
   const me = settings.members.find((m) => m.id === viewerId());
   if (me && !me.has_pin && settings.members.some((m) => m.active && m.has_pin)) {
     event.preventDefault();
-    showToast("Bunun için yönetici olarak önce kendi PIN'inizi belirleyin (Benim Sayfam).");
+    showToast("Bunun için yönetici olarak önce kendi PIN'inizi belirleyin (Kişisel Ayarlar).");
   }
 }
 

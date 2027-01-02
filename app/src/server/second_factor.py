@@ -1,6 +1,6 @@
 """İki adımlı giriş: şifreden sonra telefondaki doğrulama uygulamasının 30 saniyede bir değişen kodu (RFC 6238).
 
-İsteğe bağlıdır; her üye kendi girişi için Benim Sayfam'dan açar. Telefon kaybolursa bir kez gösterilen yedek kodlar
+İsteğe bağlıdır; her üye kendi girişi için Kişisel Ayarlar'dan açar. Telefon kaybolursa bir kez gösterilen yedek kodlar
 kullanılır, onlar da yoksa yönetici iki adımlı girişi kaldırır. Hiçbir sunucuya istek gitmez."""
 
 from __future__ import annotations

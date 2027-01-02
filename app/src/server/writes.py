@@ -380,7 +380,7 @@ def check_admin_change(connection: sqlite3.Connection, viewer: access.Viewer | N
     if not will_be_admin or viewer is None or not viewer.sees_all:
         raise ApiError(400, "Şifre yalnız yönetici rolündeki üye için, bir yönetici tarafından belirlenir")
     if current is not None and current["id"] == viewer.id:
-        raise ApiError(400, "Kendi şifrenizi Benim Sayfam'dan değiştirin")
+        raise ApiError(400, "Kendi şifrenizi Kişisel Ayarlar'dan değiştirin")
     return access.hash_password(password)
 
 

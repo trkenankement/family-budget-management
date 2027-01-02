@@ -4,7 +4,7 @@
 
 ## Enable and manage
 
-Open My Page → Two-factor authentication. Confirm your PIN or administrator password, scan the QR code in an authenticator app (or enter the key), and enter the current six-digit code. Setup takes effect only after successful validation. No internet connection is needed to generate the codes.
+Open Personal settings → Two-factor authentication. Confirm your PIN or administrator password, scan the QR code in an authenticator app (or enter the key), and enter the current six-digit code. Setup takes effect only after successful validation. No internet connection is needed to generate the codes.
 
 Members with their own PIN or password, including members with the Administrator role, can enable 2FA. If using a legacy separate administrator account, use a member with the Administrator role for 2FA; confirm access before removing any obsolete login.
 

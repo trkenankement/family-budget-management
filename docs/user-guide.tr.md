@@ -53,7 +53,7 @@ Yönetici bu listeyi Genel Bakış'ta görür; biten adım işaretlenir. Önce d
 - **Ne yapılır:** kayıtların aileyle paylaşılıp paylaşılmayacağı seçilir, PIN ya da şifre değiştirilir.
 - **Neye bağlı:** kişisel kategorilerin payı Yıllık Plan'dan gelir. Aile harcamaları kişisel sınırdan düşmez.
 - **Görünüm:** açık, koyu ya da cihazın ayarına uyan renkler seçilir. Seçim yalnız o cihazda geçerlidir.
-- **Dil:** uygulama Türkçe ve İngilizce kullanılır. Dil giriş ekranından, kurulumun ilk adımından, Benim Sayfam'daki Görünüm bölümünden ya da Ayarlar'dan seçilir;
+- **Dil:** uygulama Türkçe ve İngilizce kullanılır. Dil giriş ekranından, kurulumun ilk adımından, Kişisel Ayarlar'daki Görünüm bölümünden ya da Ayarlar'dan seçilir;
   her cihaz kendi dilini hatırlar. Sizin yazdığınız adlar ve açıklamalar çevrilmez.
 
 ### İşlemler
@@ -203,7 +203,7 @@ Kaydını paylaşmayan üyenin satırları ötekilere görünmez; bütçeyi gör
 - Uygulama her gün kendisi yedek alır. Ara sıra **Ayarlar > Veri ve yedek** bölümünden bir yedeği başka bir cihaza kopyalayın.
 - **Ayarlar > Şifreleme** açılırsa kayıtlar ve yedekler şifrelenir. Kurtarma anahtarını cihazın dışında saklayın; bütün
   yönetici şifreleri ve bu anahtar kaybolursa kayıtlar açılamaz.
-- **Benim Sayfam > İki adımlı giriş** açılırsa şifre ya da PIN'den sonra telefondaki doğrulama uygulamasının kodu da istenir.
+- **Kişisel Ayarlar > İki adımlı giriş** açılırsa şifre ya da PIN'den sonra telefondaki doğrulama uygulamasının kodu da istenir.
   Yedek kodları telefondan ayrı saklayın. Ayrıntılar: [İki adımlı giriş](two-factor-authentication.tr.md).
 - Telefona simge eklemek için tarayıcının menüsünden **Ana ekrana ekle** deyin.
 

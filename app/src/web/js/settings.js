@@ -36,7 +36,7 @@ function describeRoleChoice() {
   input.required = granting;
   byId("settings-password-label").textContent = granting ? "Bu kişinin yönetici şifresi (en az 6 karakter)" : "Yeni şifre (boşsa değişmez)";
   byId("settings-password-help").textContent = granting
-    ? "Yöneticiler paylaşım seçiminden bağımsız olarak bütün kayıtları görür. Şifreyi kendisine söyleyin; sonra Benim Sayfam'dan değiştirebilir." : "";
+    ? "Yöneticiler paylaşım seçiminden bağımsız olarak bütün kayıtları görür. Şifreyi kendisine söyleyin; sonra Kişisel Ayarlar'dan değiştirebilir." : "";
 }
 byId("settings-manage").addEventListener("change", syncRoleFields);
 byId("settings-role").addEventListener("change", describeRoleChoice);

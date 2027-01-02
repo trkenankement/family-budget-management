@@ -17,20 +17,21 @@ async function using(kind, action) {
   }
 }
 
-test("menü gruplu, dil Benim Sayfam'da, demo daveti kurulu ailede yok", () => using("ornek", async (server, newPage) => {
+test("menü gruplu, dil Kişisel Ayarlar'da, demo daveti kurulu ailede yok", () => using("ornek", async (server, newPage) => {
   const admin = newPage("tr"), member = newPage("tr");
   await admin.login("Elif", "123456");
   const groups = (page) => page.all(".nav-group").filter((group) => page.all(".nav-link").some((link) => group.contains(link)))
     .map((group) => page.document.getElementById(group.getAttribute("aria-labelledby")).textContent);
   assert.deepEqual(groups(admin), ["Günlük", "Birikim", "Plan ve rapor", "Aile"]);
   assert.deepEqual([...admin.document.querySelectorAll(".nav-link")].map((link) => link.dataset.page), ["overview", "me", "transactions", "cards", "calendar",
-    "kasa", "investments", "goals", "plan", "scenarios", "reports", "members", "settings"]);
+    "kasa", "investments", "goals", "plan", "scenarios", "reports", "members", "personal", "settings"]);
   admin.dom.window.eval('openSetup("edit")');
   assert(admin.get("setup-dialog").open && !admin.visible(admin.get("setup-demo")));
   // Uzun açıklamanın devamı kapalı gelir, istenince açılır.
   const detail = [...admin.document.querySelectorAll(".more-info p")].find((item) => item.textContent.includes("kestirebilir"));
   admin.get("setup-dialog").close();
   await admin.show("me");
+  await admin.press(admin.get("page-me").querySelector('[data-go="personal"]'));
   assert(!admin.visible(detail));
   detail.closest("details").open = true;
   assert(admin.visible(detail));
@@ -38,7 +39,15 @@ test("menü gruplu, dil Benim Sayfam'da, demo daveti kurulu ailede yok", () => u
 
   await member.login("Deniz", "123456");
   assert(!member.visible(member.document.querySelector('.nav-link[data-page="settings"]')));
-  await member.show("me");
+  await member.show("personal");
+  assert(member.visible(member.get("pin-form")));
+  const win = member.dom.window;
+  for (const choice of ["dark", "light"]) {
+    member.document.querySelector(`input[name="theme"][value="${choice}"]`).click();
+    assert.equal(member.document.documentElement.dataset.bsTheme, choice);
+    assert.equal(win.localStorage.getItem("gorunum:" + win.eval("viewerId()")), choice);
+    assert.equal(win.localStorage.getItem("gorunum"), null);
+  }
   assert(member.visible(member.get("me-language")));
   member.fill("me-language", "en");
   await member.settle();

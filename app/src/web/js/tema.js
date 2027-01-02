@@ -2,13 +2,13 @@
 // Stil dosyalarından önce çalışır ki koyu görünümde sayfa beyaz açılıp kararmasın.
 
 const THEMES = ["auto", "light", "dark"];
-const THEME_KEY = "gorunum";
+let themeKey = "gorunum";
 const darkDevice = window.matchMedia("(prefers-color-scheme: dark)");
 
 // Depolamaya izin vermeyen tarayıcıda seçim yalnız sayfa açıkken geçerlidir.
 let themeChoice = "auto";
 try {
-  const saved = localStorage.getItem(THEME_KEY);
+  const saved = localStorage.getItem(themeKey);
   if (THEMES.includes(saved)) themeChoice = saved;
 } catch { /* saklanmış seçim okunamadı */ }
 
@@ -18,10 +18,21 @@ function applyTheme(theme = themeFor(themeChoice, darkDevice.matches)) {
   document.documentElement.setAttribute("data-bs-theme", theme);
 }
 
+// Eski cihaz seçimi başlangıç değeridir. Üyenin tercihi diğer girişlere yazılmaz.
+function selectThemeOwner(memberId) {
+  themeKey = "gorunum:" + memberId;
+  try {
+    const saved = localStorage.getItem(themeKey);
+    if (THEMES.includes(saved)) themeChoice = saved;
+  } catch { /* cihaz tercihi geçerli */ }
+  document.querySelectorAll("[name='theme']").forEach((input) => { input.checked = input.value === themeChoice; });
+  applyTheme();
+}
+
 function chooseTheme(choice) {
   themeChoice = THEMES.includes(choice) ? choice : "auto";
   try {
-    localStorage.setItem(THEME_KEY, themeChoice);
+    localStorage.setItem(themeKey, themeChoice);
   } catch { /* seçim bu sayfayla sınırlı kalır */ }
   applyTheme();
 }
