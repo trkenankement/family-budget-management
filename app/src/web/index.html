@@ -133,6 +133,7 @@
         </div>
         <div class="nav-group" role="group" aria-labelledby="nav-yonetim"><span class="nav-heading" id="nav-yonetim">Aile</span>
           <button type="button" class="nav-link" data-page="members"><span data-icon="users"></span><span class="nav-label">Aile ve Hesaplar</span></button>
+          <button type="button" class="nav-link" data-page="personal"><span data-icon="settings"></span><span class="nav-label">Kişisel Ayarlar</span></button>
           <button type="button" class="nav-link" data-page="settings" data-admin><span data-icon="settings"></span><span class="nav-label">Ayarlar</span></button>
         </div>
         <button type="button" class="nav-more" id="nav-more" aria-expanded="false" aria-controls="main-nav"><span data-icon="dots"></span><span class="nav-label">Diğer</span></button>
@@ -383,6 +384,11 @@
               </section>
             </div>
           </div>
+        </div>
+        <button class="btn" type="button" data-go="personal">Kişisel Ayarlar</button>
+      </section>
+
+      <section class="page" id="page-personal">
           <section class="card" id="me-sharing" hidden>
             <div class="card-header"><h2 class="card-title">Paylaşım ve güvenlik</h2><button type="button" class="btn btn-link btn-sm" id="logout">Çıkış yap</button></div>
             <div class="card-body sharing-grid">
@@ -408,7 +414,6 @@
               <li><span class="toggle-text">İki adımlı giriş <span class="status-tag" id="second-factor-state"></span><small class="card-muted" id="second-factor-note"></small></span><div class="card-actions"><button type="button" class="btn btn-sm" id="second-factor-open">İki adımlı girişi aç</button><button type="button" class="btn btn-sm" id="second-factor-codes" hidden>Yedek kodları yenile</button><button type="button" class="btn btn-sm" id="second-factor-off" hidden>İki adımlı girişi kapat</button></div></li>
             </ul>
           </section>
-        </div>
         <section class="card">
           <div class="card-header"><h2 class="card-title" id="theme-title">Görünüm</h2><span class="card-meta">Yalnız bu cihazda geçerlidir</span></div>
           <div class="card-body theme-choice" role="radiogroup" aria-labelledby="theme-title">

@@ -728,7 +728,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 if not viewer.account and not access.has_pin(connection, viewer.id):
                     raise ApiError(403, access.ADMIN_NEEDS_PIN)
                 if member_id == viewer.id:
-                    raise ApiError(400, "Kendi iki adımlı girişinizi Benim Sayfam'dan kapatın")
+                    raise ApiError(400, "Kendi iki adımlı girişinizi Kişisel Ayarlar'dan kapatın")
                 if not second_factor.remove(connection, member_id):
                     raise ApiError(404, second_factor.NOT_ON)
                 security_log.add(connection, "second_factor_reset", member_id, viewer.id)

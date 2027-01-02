@@ -8,7 +8,10 @@ const GUIDES = {
     "\"Yaklaşan ödemeler\" kendiliğinden kaydedilmez: ödediyseniz Kaydet, o ay yoksa Atla deyin."]],
   me: () => ["Yalnız size ait bilgiler: harcamanız, sınırınız, hesaplarınız ve hedefleriniz.", [
     "Bütçem ve birikimim bölümünde harcama sınırınızı ve kişisel hesaplarınıza aktardığınız net katkıyı görebilirsiniz.",
-    "Kayıtlarınızı ailenizle paylaşıp paylaşmayacağınızı sayfanın altından seçersiniz.",
+    "Paylaşım ve giriş tercihleri için Kişisel Ayarlar’ı açın."]],
+  personal: () => ["Kendi görünüm ve giriş tercihlerinizi yönetin.", [
+    "Tema seçiminiz bu cihazda hesabınıza kaydedilir.",
+    "Kayıtlarınızı ailenizle paylaşıp paylaşmayacağınızı seçersiniz.",
     "PIN'inizi ya da şifrenizi buradan değiştirirsiniz."]],
   transactions: () => ["Para hareketlerinin tamamı: harcama, gelir, hesaplar arası aktarma ve iade.", [
     "Yeni kayıt için üstteki \"İşlem ekle\" düğmesini kullanın.",

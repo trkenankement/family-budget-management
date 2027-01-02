@@ -211,7 +211,7 @@ function writeMonth(input, month) {
 // Sayfa ve ay adreste durur: yenileyince aynı yer açılır, geri tuşu önceki sayfaya döner.
 const PAGE_SLUGS = { overview: "genel-bakis", me: "benim-sayfam", transactions: "islemler", cards: "kartlar", calendar: "odeme-takvimi", kasa: "aile-kasasi",
   investments: "yatirimlar", goals: "hedefler", plan: "yillik-plan", scenarios: "senaryolar", reports: "raporlar",
-  members: "aile-ve-hesaplar", settings: "ayarlar" };
+  members: "aile-ve-hesaplar", personal: "kisisel-ayarlar", settings: "ayarlar" };
 let addressPage = null; // İlk sayfa açılana kadar boş: açılıştaki adres ezilmez.
 
 const activePage = () => document.querySelector(".page.active").id.replace("page-", "");

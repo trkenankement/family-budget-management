@@ -115,7 +115,7 @@ function renderMe() {
     return button;
   }));
   if (focused) picker.querySelector('[aria-pressed="true"]')?.focus();
-  renderSharing(member);
+  renderSharing(settings.members.find((m) => m.id === viewerId()));
   if (!member) return;
 
   const mine = session.member_id === null || member.id === viewerId();
