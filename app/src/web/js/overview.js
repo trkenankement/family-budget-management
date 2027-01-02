@@ -43,7 +43,7 @@ function payCard(card, suggestedAmount = null) {
   byId("pay-card-source").value = source ? String(source.id) : "";
   const statement = card.card.remaining_minor / 100;
   const debt = cardDebt(card);
-  byId("pay-card-title").textContent = `${card.name}: borcu ödedim`;
+  byId("pay-card-title").textContent = `${accountChoiceLabel(card)}: borcu ödedim`;
   byId("pay-card-amount").value = formatSigned(suggestedAmount ?? (statement || debt));
   byId("pay-card-date").value = currentDateValue();
   byId("pay-card-debt").textContent = statement && debt > statement ? `Son ekstreden kalan ${formatMoney(statement)}. Yeni harcamalarla toplam borç ${formatMoney(debt)}.` : `Kalan borç ${formatMoney(statement || debt)}.`;
@@ -125,7 +125,7 @@ function renderDue() {
   cards.forEach((item) => {
     const row = makeElement("div", "due-row card-due");
     const info = document.createElement("div");
-    const title = makeElement("strong", "", `${item.card.name} ödemesi`);
+    const title = makeElement("strong", "", `${accountChoiceLabel(item.card)} ödemesi`);
     if (item.dueDate < today || item.card.card.overdue_minor) title.appendChild(makeElement("span", "status-tag", "Gecikti"));
     info.appendChild(title);
     info.appendChild(makeElement("small", "", `${formatDate(item.card.card.statement_date)} ekstresi, son ödeme ${formatDate(item.dueDate)}${item.card.card.overdue_minor ? `; ${formatMoney(item.card.card.overdue_minor / 100)} önceki ekstreden gecikmiş` : ""}`));

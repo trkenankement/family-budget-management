@@ -54,6 +54,52 @@ class CardRefundTests(DirectCase):
         return self.add(connection, "transactions", title="x", transaction_type=extra.pop("kind", "expense"), amount_minor=amount,
                         transaction_date=day, account_id=card, member_id=self.member, category_id=category, **extra)
 
+    def test_account_name_upgrade_keeps_links_and_deleted_ids(self):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(":memory:")) as c:
+            c.execute("PRAGMA foreign_keys=ON")
+            c.row_factory = sqlite3.Row
+            db.apply_migrations(c, upto=49)
+            c.execute("INSERT INTO members (id,name) VALUES (401,'Elif')")
+            c.execute("INSERT INTO accounts (id,name,owner_member_id) VALUES (401,'Kart',401),(997,'Silinecek',401)")
+            c.execute("DELETE FROM accounts WHERE id=997")
+            c.execute("INSERT INTO transactions (title,category,member_name,member_id,account_name,account_id,"
+                      "transaction_date,amount_minor,transaction_type) VALUES ('X','Y','Elif',401,'Kart',401,'2025-01-01',405,'expense')")
+            db.apply_migrations(c)
+            self.assertEqual(c.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
+            self.assertEqual(tuple(c.execute("SELECT member_id,account_id,amount_minor FROM transactions").fetchone()), (401,401,405))
+            self.assertGreater(c.execute("INSERT INTO accounts(name) VALUES ('Kart')").lastrowid, 997)
+
+    def test_account_identity_and_early_payment(self):
+        import backup
+        with db.database() as c:
+            first, row = self.card(c)
+            second = self.add(c, "members", name="Mert")
+            other = self.add(c, "accounts", name="Kart", owner_member_id=second, kind="kredi_karti",
+                             statement_day=20, track_balance=True, opening_date="2026-01-01", opening_balance_minor=0)
+            with self.assertRaises(ApiError):
+                self.add(c, "accounts", name="KART", owner_member_id=second)
+            with self.assertRaises(ApiError):
+                apply_write(c, "PUT", "accounts", other, {"owner_member_id": self.member})
+            with self.assertRaises(ApiError):
+                self.spend(c, None, "2026-11-02", 100, account_name="Kart")
+            source = self.add(c, "accounts", name="Nakit", owner_member_id=self.member, kind="nakit",
+                              track_balance=True, opening_date="2026-01-01", opening_balance_minor=200000)
+            self.spend(c, first, "2026-11-02", 100000)
+            payment = dict(transaction_type="transfer", account_id=source, title="Ödeme", member_id=self.member,
+                           target_account_id=first, transaction_date="2026-11-04", card_payment=True)
+            self.add(c, "transactions", **payment, amount_minor=40000)
+            self.assertEqual(balances.card_summary(c, row, self.today)["statement_minor"], 60000)
+            self.assertEqual(balances.account_balance(c, dict(c.execute("SELECT * FROM accounts WHERE id=?", (other,)).fetchone()),
+                                                      self.today.isoformat()), 0)
+            with self.assertRaises(ApiError):
+                self.add(c, "transactions", **payment, amount_minor=60001)
+            self.add(c, "transactions", **payment, amount_minor=60000)
+            self.assertEqual(balances.account_balance(c, row, self.today.isoformat()), 0)
+            backup.check_restored(c)
+
     def test_refunded_statement_is_not_overdue(self) -> None:
         with db.database() as connection:
             card, row = self.card(connection)

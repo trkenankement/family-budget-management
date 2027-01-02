@@ -72,7 +72,7 @@ function fillFilterSelect(id, groups, value) {
   groups.forEach(([label, rows]) => {
     if (!rows.length) return;
     const parent = label ? select.appendChild(Object.assign(document.createElement("optgroup"), { label })) : select;
-    rows.forEach((row) => parent.appendChild(new Option(row.name, String(row.id))));
+    rows.forEach((row) => parent.appendChild(new Option(id === "filter-account" ? accountChoiceLabel(row) : row.name, String(row.id))));
   });
   select.value = value;
 }

@@ -458,7 +458,7 @@ def validate_account(connection: sqlite3.Connection, payload: object, current: s
     return {
         "interest_rule": interest.encode_rule(rule),
         **currency_fields,
-        "name": clean_new_name(connection, "accounts", payload.get("name", current["name"] if current else None), "Ad", current),
+        "name": clean_new_name(connection, "accounts", payload.get("name", current["name"] if current else None), "Ad", current, owner),
         "kind": kind,
         "owner_member_id": owner,
         "saving_category_id": saving,

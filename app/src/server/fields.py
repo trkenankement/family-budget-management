@@ -97,11 +97,15 @@ def clean_name(value: object, field: str, limit: int = NAME_LIMIT) -> str:
     return text
 
 
-def clean_new_name(connection: sqlite3.Connection, table: str, value: object, field: str, current: sqlite3.Row | None) -> str:
+def clean_new_name(connection: sqlite3.Connection, table: str, value: object, field: str, current: sqlite3.Row | None,
+                   owner: int | None = None) -> str:
     """Aynı ad, harf büyüklüğü farklı yazılsa da ("Ömer" ve "ömer") ikinci kez eklenmez. Değişmeyen ada dokunulmaz."""
     name = clean_name(value, field)
-    if current is None or name != current["name"]:
-        for row in connection.execute(f"SELECT id, name, {'1 AS active' if table == 'roles' else 'active'} FROM {table}"):
+    if current is None or name != current["name"] or (table == "accounts" and current["owner_member_id"] != owner):
+        sql = f"SELECT id, name, {'1 AS active' if table == 'roles' else 'active'} FROM {table}"
+        if table == "accounts":
+            sql += " WHERE owner_member_id IS :owner"
+        for row in connection.execute(sql, {"owner": owner}):
             if (current is None or row["id"] != current["id"]) and turkish_fold(row["name"]) == turkish_fold(name):
                 raise ApiError(409, "Bu adla bir kayıt zaten var" if row["active"] else "Bu adla pasif bir kayıt var; onu yeniden etkinleştirebilirsiniz")
     return name
@@ -138,7 +142,10 @@ def resolve(connection: sqlite3.Connection, table: str, payload: dict, id_field:
             raise ApiError(400, f"{id_field} tam sayı olmalıdır")
         row = connection.execute(f"SELECT * FROM {table} WHERE id = ?", (ref,)).fetchone()
     elif isinstance(payload.get(name_field), str) and payload[name_field].strip():
-        row = connection.execute(f"SELECT * FROM {table} WHERE name = ?", (payload[name_field].strip(),)).fetchone()
+        matches = connection.execute(f"SELECT * FROM {table} WHERE name = ? LIMIT 2", (payload[name_field].strip(),)).fetchall()
+        if len(matches) > 1:
+            raise ApiError(400, "Aynı adlı hesaplar var. Hesabı listeden seçin")
+        row = matches[0] if matches else None
     else:
         return None
     if row is None:

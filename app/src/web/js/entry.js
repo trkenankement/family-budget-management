@@ -168,7 +168,7 @@ function addAccountOptions(select, keepId, allowed = () => true, also = () => fa
   Object.entries(ACCOUNT_KIND_LABELS).forEach(([kind, label]) => {
     const rows = settings.accounts.filter((account) => account.kind === kind &&
       (includeForeign || !fxForeignAccount(account)) && (allowed(account.id) || account.id === keepId));
-    const options = optionsFor(rows, keepId, (account) => account.name + (fxForeignAccount(account) ? " ("+account.currency+")" : ""), also);
+    const options = optionsFor(rows, keepId, (account) => (select.id === "transaction-account" ? account.name : accountChoiceLabel(account)) + (fxForeignAccount(account) ? " ("+account.currency+")" : ""), also);
     if (!options.length) return;
     const group = document.createElement("optgroup");
     group.label = label;
@@ -305,7 +305,7 @@ function fillTargetAccounts(type, keepId) {
   if (type === "saving") {
     select.replaceChildren(...savingBoxes().map((account) => {
       const category = categories.find((c) => c.id === account.saving_category_id);
-      return new Option(`${inLanguage(category ? category.name : "Birikim")} (${account.name})`, String(account.id));
+      return new Option(`${inLanguage(category ? category.name : "Birikim")} (${accountChoiceLabel(account)})`, String(account.id));
     }));
   } else {
     select.replaceChildren(new Option("Hedef hesap seçin", ""));
