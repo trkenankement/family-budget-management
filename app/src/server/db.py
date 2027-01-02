@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import secrets
@@ -180,13 +181,43 @@ def adopt_unpublished_currency(connection: sqlite3.Connection) -> None:
     connection.executescript("BEGIN;\n" + missing + "\nPRAGMA user_version = 38;\nCOMMIT;")
 
 
+def migration_snapshot(connection: sqlite3.Connection, columns: dict[str, str]) -> bytes:
+    """Mevcut sütunları satır sırasıyla karşılaştır. Özet ve kayıtlar süreçten çıkmaz."""
+    digest = hashlib.sha256()
+    for table, fields in columns.items():
+        digest.update(table.encode())
+        for row in connection.execute(f'SELECT {fields} FROM "{table}" ORDER BY rowid'):
+            digest.update(repr(tuple(row)).encode("utf-8"))
+    return digest.digest()
+
+
 def apply_migrations(connection: sqlite3.Connection, upto: int | None = None) -> None:
     """Sürümlü şemayı uygular. Her dosya bir kez çalışır; sürüm PRAGMA user_version'da tutulur."""
     adopt_unpublished_currency(connection)
     current = connection.execute("PRAGMA user_version").fetchone()[0]
-    for version, path in migration_files():
-        if version <= current or (upto is not None and version > upto):
-            continue
+    files = [(v, path) for v, path in migration_files() if v > current and (upto is None or v <= upto)]
+    # 2027.01'den geçiş yalnızca tanım ve sütun ekler. İki adımı birlikte doğrula ve birlikte kaydet.
+    if current in (47, 48) and files:
+        definitions = [(v, path) for v, path in files if v <= 49]
+        columns = {}
+        for table in config.DATA_TABLES:
+            names = [row[1] for row in connection.execute(f'PRAGMA table_info("{table}")')]
+            if names:
+                columns[table] = ", ".join('"' + name.replace('"', '""') + '"' for name in names)
+        before = migration_snapshot(connection, columns)
+        try:
+            connection.executescript("BEGIN IMMEDIATE;\n" + "\n".join(path.read_text(encoding="utf-8") for _, path in definitions))
+            if migration_snapshot(connection, columns) != before:
+                raise sqlite3.IntegrityError("Kategori geçişi eski kayıtları değiştirdi")
+            connection.execute(f"PRAGMA user_version = {definitions[-1][0]}")
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        if config.INGRESS_PROXY:
+            print("Kategori geçişi tamamlandı. Önceki kayıtların tüm alanları doğrulandı.", flush=True)
+        files = [(v, path) for v, path in files if v > 49]
+    for version, path in files:
         connection.executescript("BEGIN;\n" + path.read_text(encoding="utf-8") + f"\nPRAGMA user_version = {version};\nCOMMIT;")
 
 

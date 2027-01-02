@@ -33,6 +33,7 @@ RESOURCES = {
     "category_types": ("category_types", validate_category_type, (("categories", "category_type_id"),)),
     "categories": ("categories", validate_category, (
         ("transactions", "category_id"), ("recurring", "category_id"), ("plan_rates", "category_id"),
+        ("year_rates", "category_id"), ("member_limits", "category_id"), ("plan_limits", "category_id"),
         ("year_closings", "target_category_id"), ("accounts", "saving_category_id"))),
     "recurring": ("recurring", validate_recurring, (("transactions", "recurring_id"),)),
     # Yalnız fiyatı olan varlık kullanılmış sayılmaz. Silinince fiyatları da gider.
@@ -397,7 +398,7 @@ def close_and_move(connection: sqlite3.Connection, year: int, payload: object, v
     if payload.get("items"):
         distribute_savings(connection, {**payload, "date": f"{year:04d}-12-31"}, viewer, closing=True)
         moved = sum(item["amount_minor"] for item in payload["items"])
-    return close_year(connection, year, moved)
+    return close_year(connection, year, moved, viewer)
 
 
 def distribute(connection: sqlite3.Connection, viewer: access.Viewer | None, payload: object) -> dict[str, object]:

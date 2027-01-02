@@ -256,9 +256,14 @@ class RandomRulesTests(unittest.TestCase):
         bases = plan.monthly_bases(connection, sorted({int(month[:4]) for month in limits}), today)
         for month, shares in limits.items():
             rates = plan.effective_rates(connection, int(month[:4]))
+            ordered = {row[0]: rates[row[0]] for row in connection.execute(
+                "SELECT id FROM categories WHERE behavior != 'income' ORDER BY sort_order, id")}
             for category, share in shares.items():
                 self.assertLessEqual(abs(share * len(self.members) - bases[month] * rates[int(category)] / 10000), len(self.members))
-        self.assertEqual(fixed, {})
+                allocated = plan.allocate_categories(bases[month], ordered)[int(category)]
+                amounts = [fixed.get(month, {}).get(str(member), {}).get(category, share) for member in self.members]
+                self.assertEqual(sum(amounts), allocated)
+                self.assertLessEqual(max(amounts) - min(amounts), 1)
 
     def check_net_worth(self, connection) -> None:
         points = networth.net_worth(connection, TODAY.isoformat())["all"]

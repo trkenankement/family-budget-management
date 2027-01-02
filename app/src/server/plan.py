@@ -177,7 +177,10 @@ def personal_limits(connection: sqlite3.Connection, today: str) -> tuple[dict[st
                     fixed.setdefault(month, {}).setdefault(str(member), {})[key] = amount
                 if weights[category["id"]] and len(present) > len(own):
                     remaining = max(0, allocations[category["id"]] - sum(own.values()))
-                    shares[key] = div_round(remaining, len(present) - len(own))
+                    free = sorted(set(present) - own.keys())
+                    shares[key], extra = divmod(remaining, len(free))
+                    for member in free[:extra]:
+                        fixed.setdefault(month, {}).setdefault(str(member), {})[key] = shares[key] + 1
             limits[month] = shares
     return limits, fixed
 
@@ -482,7 +485,7 @@ def report_csv(report: dict[str, object]) -> bytes:
     return ("\ufeff" + buffer.getvalue()).encode("utf-8")
 
 
-def close_year(connection: sqlite3.Connection, year: int, moved: int = 0) -> dict[str, object]:
+def close_year(connection: sqlite3.Connection, year: int, moved: int = 0, viewer: access.Viewer | None = None) -> dict[str, object]:
     """Yılı kilitler ve oranlarını dondurur. `moved`, kapatırken bu yılın birikimlerine aktarılan toplamdır."""
     today = clock.today()
     if year > today.year or (year == today.year and today < date(year, 12, 31)):
@@ -503,13 +506,13 @@ def close_year(connection: sqlite3.Connection, year: int, moved: int = 0) -> dic
         [(year, row["id"], rates[row["id"]] if in_use(row, year) else 0)
          for row in connection.execute("SELECT id, active, inactive_from FROM categories WHERE behavior != 'income'").fetchall()])
     keep_limits(connection, year)
-    return year_summary(connection, year)
+    return year_summary(connection, year, viewer)
 
 
-def reopen_year(connection: sqlite3.Connection, year: int) -> dict[str, object]:
+def reopen_year(connection: sqlite3.Connection, year: int, viewer: access.Viewer | None = None) -> dict[str, object]:
     if not connection.execute("SELECT 1 FROM year_closings WHERE year = ?", (year,)).fetchone():
         raise ApiError(404, f"{year} yılı kapatılmamış")
     connection.execute("DELETE FROM plan_limits WHERE year = ?", (year,))
     connection.execute("DELETE FROM plan_rates WHERE year = ?", (year,))
     connection.execute("DELETE FROM year_closings WHERE year = ?", (year,))
-    return year_summary(connection, year)
+    return year_summary(connection, year, viewer)

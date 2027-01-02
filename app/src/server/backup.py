@@ -73,7 +73,7 @@ def check_restored(connection: sqlite3.Connection) -> None:
                                                        {"top": 2**52, "table": table}).fetchone():
                 raise ApiError(400, f"{table} tablosunda geçersiz kimlik var")
     if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_types t ON t.id = c.category_type_id"
-                          " WHERE t.id IS NULL OR t.behavior <> c.behavior LIMIT 1").fetchone():
+                          " WHERE t.id IS NULL OR t.active = 0 OR t.behavior <> c.behavior LIMIT 1").fetchone():
         raise ApiError(400, "Kategori türü bulunamadı ya da hesaplama davranışı uyuşmuyor")
     if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_groups g ON g.id = c.category_group_id"
                           " JOIN category_types t ON t.id = c.category_type_id WHERE g.id IS NULL OR g.name <> c.group_name"

@@ -1154,7 +1154,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             with database() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 viewer = self.require_manager(connection)
-                body = close_and_move(connection, year, payload, viewer) if method == "POST" else reopen_year(connection, year)
+                body = close_and_move(connection, year, payload, viewer) if method == "POST" else reopen_year(connection, year, viewer)
         except ApiError as error:
             self.send_json(error.status, {"error": str(error)})
             return

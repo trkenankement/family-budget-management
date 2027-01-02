@@ -93,6 +93,19 @@ class TransactionApiTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_category_upgrade_rolls_back_if_a_previous_value_changes(self):
+        from unittest.mock import patch
+        with closing(sqlite3.connect(":memory:")) as old:
+            db.apply_migrations(old, upto=47)
+            bad = config.DATA_DIR / "changed.sql"
+            bad.write_text("UPDATE categories SET rate_bp=1234;", encoding="utf-8")
+            with patch.object(db, "migration_files", return_value=[(48, dict(db.migration_files())[48]), (49, bad)]):
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "eski kayıtları"):
+                    db.apply_migrations(old)
+            self.assertEqual(old.execute("PRAGMA user_version").fetchone()[0], 47)
+            self.assertFalse(old.execute("PRAGMA table_info(category_types)").fetchall())
+            db.apply_migrations(old)
+
     def test_2027_01_database_json_and_sqlite_preserve_category_policy(self):
         import backup
         from unittest.mock import patch

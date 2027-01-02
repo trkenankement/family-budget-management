@@ -599,6 +599,9 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
     if behavior == "income":
         rate = 0
         if current is not None:
+            if connection.execute("SELECT 1 FROM year_rates WHERE category_id = ? AND rate_bp > 0",
+                                  (current["id"],)).fetchone():
+                raise ApiError(409, "Yıllık plan payı olan kategori gelire çevrilemez. Yeni bir gelir kategorisi ekleyin")
             connection.execute("DELETE FROM year_rates WHERE category_id = ?", (current["id"],))
     elif year is not None:
         previous = effective_rates(connection, year)[current["id"]] if current else 0
