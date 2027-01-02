@@ -8,6 +8,7 @@ from datetime import date
 import clock
 from access import ApiError
 from balances import account_balance, day_of_month
+import card_currency
 from currency_ledger import is_foreign_account, is_foreign_movement, candidate_schema, METADATA
 from fx_bank_contract import preview_bank_transfer, preview_foreign_movement
 from fields import (EXPENSE_BEHAVIORS, MAX_AMOUNT_MINOR, MAX_DATE, MIN_DATE, TEXT_LIMITS, TRANSACTION_TYPES,
@@ -157,7 +158,14 @@ def validate_transaction(connection: sqlite3.Connection, payload: object, existi
                 (account["owner_member_id"] is not None and account["owner_member_id"] != target["owner_member_id"])):
             raise ApiError(400, "Kart ödemesi için kart sahibinin hesabını veya yetkili ortak hesabı seçin")
         if payload.get("card_payment") and check_year:
-            require_card_payment(connection, account, target, transaction_date, amount, existing)
+            if payload.get("card_unit"):
+                require_transfer_funds(connection, account, transaction_date, amount, existing)
+            else:
+                require_card_payment(connection, account, target, transaction_date, amount, existing)
+                if "currency" in target.keys() and connection.execute("PRAGMA user_version").fetchone()[0] >= 50:
+                    parts = card_currency.positions(connection, target, transaction_date, exclude=existing["id"] if existing else None)
+                    if amount > parts.get(card_currency.base_currency(connection), {}).get("debt_minor", 0):
+                        raise ApiError(400, "Ödeme seçilen para birimindeki borcu aşamaz")
         if contribution and check_year and (account["owner_member_id"] is not None or account["track_balance"]):
             require_transfer_funds(connection, account, transaction_date, amount, existing)
         if payload.get("category_id") is not None:
@@ -217,6 +225,8 @@ def validate_transaction(connection: sqlite3.Connection, payload: object, existi
     if existing_foreign:
         raise ApiError(409, "Döviz işlemi yerinde düzenlenemez; gerekiyorsa güvenli silip yeniden girin.")
     if is_foreign_account(connection,account) or is_foreign_account(connection,target):
+        if payload.get("card_unit"):
+            raise ApiError(400, "Kart ekstresi ödemesi için aile para biriminde kaynak hesap seçin")
         # Existing base records may retain links not present in the edit payload.
         # A conversion must not create an unsupported FX record or unreadable backup.
         if existing is not None:
@@ -234,7 +244,9 @@ def validate_transaction(connection: sqlite3.Connection, payload: object, existi
         raise ApiError(400, "Baz para birimi işlemlerinde döviz bilgisi kullanılamaz.")
     elif candidate_schema(connection):
         metadata = dict.fromkeys(METADATA)
+    card_fields = card_currency.validate(connection, payload, account, target, transaction_date, amount, refund, original, existing, rule)
     return {
+        **card_fields,
         **metadata,
         "title": title,
         "transaction_date": transaction_date,
@@ -276,6 +288,8 @@ def save_split(connection: sqlite3.Connection, payload: object, current: sqlite3
     """Bölünmüş gider: ortak alanlar (başlık, tarih, üye, hesap) ve kategori başına tutarlar.
     Var olan grup yerinde güncellenir; tek parça kalırsa sıradan işleme döner."""
     payload = require_object(payload)
+    if payload.get("card_unit") or (current and "card_unit" in current.keys() and current["card_unit"]):
+        raise ApiError(400, "Döviz ekstresi harcaması bölünemez")
     splits = payload.get("splits")
     if not isinstance(splits, list) or not 1 <= len(splits) <= MAX_SPLITS or (current is None and len(splits) < 2):
         raise ApiError(400, f"Bölünmüş işlem 2-{MAX_SPLITS} parça olmalıdır")
@@ -369,7 +383,7 @@ def save_installments(connection: sqlite3.Connection, payload: object, current: 
     if connection.execute("SELECT kind FROM accounts WHERE id = ?", (base["account_id"],)).fetchone()[0] != "kredi_karti":
         raise ApiError(400, "Taksit yalnız kredi kartı harcamasında kullanılır")
     total = base["amount_minor"]
-    if total < count:
+    if total < count or base.get("card_minor", count) < count:
         raise ApiError(400, "Tutar taksit sayısına bölünemeyecek kadar küçük")
     each = total // count
     first = date.fromisoformat(base["transaction_date"])
@@ -381,6 +395,9 @@ def save_installments(connection: sqlite3.Connection, payload: object, current: 
         ensure_year_open(connection, day.isoformat())
         values = {**base, "transaction_date": day.isoformat(), "amount_minor": total - each * (count - 1) if index == 0 else each,
                   "installment_no": index + 1 if count > 1 else None, "installment_count": count if count > 1 else None}
+        if base.get("card_minor"):
+            each_native, extra = divmod(base["card_minor"], count)
+            values["card_minor"] = each_native + (extra if index == 0 else 0)
         columns = list(values)
         if index < len(group):
             connection.execute(
@@ -404,6 +421,8 @@ RECURRING_TX_FIELDS = ("title", "amount_minor", "transaction_type", "member_id",
 
 def validate_recurring(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
     payload = require_object(payload)
+    if payload.get("card_unit"):
+        raise ApiError(400, "Döviz ekstresi hareketi tekrarlanamaz")
     merged = {**(dict(current) if current else {}), **payload}
     next_date = parse_iso_date(merged.get("next_date"), "Sonraki tarih")
     tx = {field: merged.get(field) for field in RECURRING_TX_FIELDS}

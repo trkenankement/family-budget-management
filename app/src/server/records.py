@@ -355,6 +355,12 @@ def validate_account(connection: sqlite3.Connection, payload: object, current: s
         clean_int(owner, "Sahip", 1, 2**62)
         if connection.execute("SELECT 1 FROM members WHERE id = ?", (owner,)).fetchone() is None:
             raise ApiError(400, "Sahip üye bulunamadı")
+    if current and current["kind"] == "kredi_karti" and (kind != current["kind"] or
+            not payload.get("track_balance", current["track_balance"]) or
+            payload.get("opening_date", current["opening_date"]) != current["opening_date"]):
+        if connection.execute("SELECT 1 FROM transactions WHERE card_unit IS NOT NULL AND (account_id=? OR target_account_id=?)",
+                              (current["id"], current["id"])).fetchone():
+            raise ApiError(409, "Döviz ekstresi bulunan kartın türü ve izleme başlangıcı değiştirilemez")
     if current is not None and owner != current["owner_member_id"]:
         # Bir hesabın sahibini değiştirerek doğrulanmış hedef/varlık bağlantılarını bozma.
         if connection.execute("SELECT 1 FROM goals WHERE account_id = ? AND member_id IS NOT ?", (current["id"], owner)).fetchone():

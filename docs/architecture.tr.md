@@ -82,6 +82,8 @@ local-data/         yerel kayıtlar; depoya girmez
 
 Hesap kimlikleri sabittir. Adlar her üye için ayrı denetlenir. Sahipsiz ortak hesaplar kendi arasında tekildir. Eski istemciler aynı adla birden çok kayıt olduğunda kimlik göndermelidir.
 
+Kart ekstresinde bankanın kaydettiği aile para birimi karşılığı ile ekstre para birimi, özgün tutar ve kur tarihi birlikte saklanır. Gösterilen kur iki tutarın oranıdır. Ödeme sırasında kaynak hesaptan gerçek tutar düşer, kartta ilgili birimin kayıtlı borcu ödenen pay oranında kapanır. Ödeme ve kur farkı yeni bütçe gideri yaratmaz. İleri taksitler limiti kullanır, vadesi gelmeden borca eklenmez. Eski kayıtlarda bu alanlar boş kalır.
+
 Yönetici Ayarlar’da kategori gruplarını ve türlerini sıralayabilir, yeniden adlandırabilir ve kullanılmayanları pasifleştirebilir. Yıllık Plan’da ikisi ayrı seçilir. Kişisel yatırım veya birikim için üyeye ait hesap bağlanır. Tahsis bakiyeyi değiştirmez. Yıl toplamı kişisel hedefleri içerir, harcanabilir tutar ve ayrılan pay ayrı gösterilir.
 
 Cihazda kalan, uygulama içinden yedek yüklenince geri gelmeyen otomatik faiz onayı: `interest_auto_rules`. Hesap sahibi `POST /api/interest/auto` ile gelecekteki tek vadeye açık onay verir. `interest_postings` elle/otomatik kayıt türü, otomatik onayı veren üye ve onay tarihini taşır. Yerel sunucu 60 saniyede bir vadesi gelen onayları denetler; vade +7 günden sonra otomatik kayıt yapmaz.

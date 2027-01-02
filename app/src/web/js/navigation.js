@@ -156,6 +156,11 @@ byId("transaction-form").addEventListener("submit", async (event) => {
   const transferProblem = transferSourceProblem(type, settings.accounts.find((a) => a.id === body.account_id),
     body.member_id, body.target_account_id, amountMinor);
   if (transferProblem) { showToast(transferProblem); return; }
+  if (!byId("card-fx").hidden && byId("card-unit").value !== familyCurrency) {
+    body.card_unit = byId("card-unit").value;
+    body.card_minor = toMinor(byId("card-native").value);
+    body.card_rate_date = body.transaction_date;
+  }
   if (contributionMemberId) body.contribution = true;
   try { applyFxPayload(body,amountMinor); } catch(error) { showToast(error.message); return; }
   if (type === "income") body.outside_budget = !byId("outside-field").hidden && byId("transaction-outside").checked;

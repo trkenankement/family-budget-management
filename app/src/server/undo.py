@@ -45,6 +45,8 @@ def transfer_days(row: dict) -> tuple[str, str]:
 def transfer_effect(account, row: dict) -> int:
     if not account["track_balance"] or (account["opening_date"] and row["transaction_date"] < account["opening_date"]):
         return 0
+    if account["id"] == row["target_account_id"] and row.get("card_settled_minor") is not None:
+        return row["card_settled_minor"]
     return row["amount_minor"]
 
 
@@ -83,6 +85,11 @@ def check_transfer_guard(connection: sqlite3.Connection, viewer: access.Viewer |
         raise ApiError(409, TRANSFER_CHANGED)
     # Undo is a new write, not permission to restore a movement after losing access.
     access.check_write(connection, viewer, "POST", "transactions", None, row)
+    if row.get("card_unit"):
+        from card_currency import positions
+        position = positions(connection, target, row["transaction_date"]).get(row["card_unit"])
+        if not position or position["debt_minor"] < row["card_minor"] or position["booked_minor"] < row["card_settled_minor"]:
+            raise ApiError(409, TRANSFER_CHANGED)
     for index, day in enumerate(transfer_days(row)):
         if guard["source_floor"] is not None:
             available = account_balance(connection, dict(source), day)

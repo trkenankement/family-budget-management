@@ -27,6 +27,8 @@ The application runs a single Python HTTP server and a browser interface. Produc
 
 Accounts are identified by ID. Names are unique per owner, including one shared namespace for unowned accounts. Ambiguous legacy names require an ID.
 
+Card statements retain the bank's posted amount in household minor units plus the original statement unit, amount and rate date. The rate shown is the ratio of those two posted amounts. An explicit payment debits the actual bank amount and releases the proportional carrying value of the selected debt. Neither the payment nor its exchange difference is a new budget expense. Future instalments reserve limit but are not payable yet. Existing unmarked entries retain their previous interpretation.
+
 Admins can order, rename and retire unused category groups and types in Settings. Annual Plan assigns categories to both. Personal savings and investments use member-owned accounts. Only transfers move money. Annual totals include personal goals and distinguish spending from reserves.
 
 | Tables | Responsibility |
