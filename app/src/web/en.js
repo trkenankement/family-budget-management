@@ -298,6 +298,8 @@ window.EN_TEXT = {
 "{0} hesabı": "{0} account",
 "{0} tutarı ({1})": "{0} amount ({1})",
 "Hesap seçin": "Choose an account",
+"Ortak hesaplar": "Shared accounts",
+"Bu üye ve işlem için uygun hesap yok": "No eligible account for this member and transaction",
 "Uygun aile hesabı yok": "No suitable family account",
 "Seçili hesapta bugün {0} var.": "The selected account holds {0} today.",
 "Aktarılacak {0}.": "{0} to be moved.",

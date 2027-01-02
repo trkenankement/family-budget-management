@@ -129,6 +129,10 @@ def validate_transaction(connection: sqlite3.Connection, payload: object, existi
     account = resolve(connection, "accounts", payload, "account_id", "account_name", "Hesap", keep("account_id"))
     if account is None:
         raise ApiError(400, "Hesap seçilmelidir")
+    # Önceden kaydedilmiş üye ve kaynak birlikte korunabilir. Transfer hedefi ayrı doğrulanır.
+    same_pair = source is not None and member["id"] == source["member_id"] and account["id"] == source["account_id"]
+    if not same_pair and not account["is_kasa"] and account["owner_member_id"] not in (None, member["id"]):
+        raise ApiError(400, "Ödeme hesabı seçilen üyeye ait olmalıdır")
 
     target = None
     category = None

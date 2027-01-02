@@ -446,6 +446,16 @@ def check_write(connection: sqlite3.Connection, viewer: Viewer | None, method: s
     if viewer is None:
         return
     data = payload if isinstance(payload, dict) else {}
+    if not viewer.is_admin and method != "DELETE" and (resource in ("transactions", "recurring", "recurring/post")):
+        # Aile ayarlarını yönetmek başka bir üye adına kayıt yetkisi vermez.
+        if current is not None and current["member_id"] != viewer.id:
+            raise ApiError(403, OWN_MONEY_ONLY)
+        member = data.get("member_id")
+        if member is None and isinstance(data.get("member_name"), str):
+            row = connection.execute("SELECT id FROM members WHERE name = ?", (data["member_name"].strip(),)).fetchone()
+            member = row[0] if row else None
+        if member is not None and member != viewer.id:
+            raise ApiError(403, OWN_MONEY_ONLY)
     if resource == "accounts":
         check_personal_account(connection, viewer, method, current, data)
     if resource in ("category_types", "category_groups") and not viewer.is_admin:
