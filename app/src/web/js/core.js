@@ -176,6 +176,40 @@ const yearMonths = (year) => Array.from({ length: 12 }, (_, index) => `${year}-$
 const expectedAnnualIncome = (year = monthYear()) => yearMonths(year).reduce((sum, month) => sum + expectedIncome(month), 0);
 
 
+// Gelir planı üyeye bağlıdır. Birden fazla düzenli kategori varsa plan yalnız ortak satırda görünür.
+function annualIncomeRows(year, memberId = 0) {
+  const months = yearMonths(year);
+  const people = members.filter((m) => !memberId || m.id === memberId);
+  const planned = months.map((month) => people.reduce((sum, m) => sum + Math.round(expectedIncomeFor(m, month) * 100), 0));
+  const zeros = () => months.map(() => 0);
+  const total = zeros(), outside = zeros();
+  const entries = new Map(settings.categories.filter((c) => c.behavior === "income")
+    .map((c) => [c.id, { category: c, actual: zeros(), count: 0 }]));
+  for (const tx of transactions) {
+    if (tx.type !== "income" || (memberId && tx.memberId !== memberId)) continue;
+    const index = months.indexOf(tx.date.slice(0, 7));
+    if (index < 0) continue;
+    const minor = Math.round(tx.amount * 100);
+    if (tx.outsideBudget) {
+      outside[index] += minor;
+      continue;
+    }
+    if (!entries.has(tx.categoryId)) entries.set(tx.categoryId, { category: { name: tx.category }, actual: zeros(), count: 0 });
+    const entry = entries.get(tx.categoryId);
+    entry.count++;
+    entry.actual[index] += minor;
+    total[index] += minor;
+  }
+  const rows = [...entries.values()].filter((r) => r.category.active || r.count);
+  const regular = rows.filter((r) => r.category.is_regular);
+  const sharedPlan = regular.length !== 1;
+  for (const row of rows) {
+    row.plan = row.category.is_regular ? (sharedPlan ? null : planned) : zeros();
+  }
+  const regularTotal = months.map((_, i) => regular.reduce((n, r) => n + r.actual[i], 0));
+  return { months, rows, planned, total, outside, sharedPlan, regularTotal };
+}
+
 // Aylık tahsis gerçekleşen gelire göre yapılır; ay içinde hiç gelir girilmediyse beklenen gelir kullanılır.
 // İçinde bulunulan ve gelecek aylarda her üye için: maaşı girildiyse girilen, girilmediyse beklenen tutar.
 // Geçmiş aylarda maaş girildiyse yalnız girilenler sayılır; hiç maaş girilmediyse beklenen gelir kullanılır.

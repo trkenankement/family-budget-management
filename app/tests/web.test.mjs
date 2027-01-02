@@ -213,6 +213,31 @@ function entryPage(language, amount = "") {
   return (code) => vm.runInContext(code, context);
 }
 
+test("iki düzenli gelir türü maaşı çoğaltmaz, işten ayrılma ve bütçe dışı tutar ayrılır", () => {
+  const run = entryPage("tr");
+  run(`members = [{ id: 1, active: true, monthly_income_minor: 20001 }, { id: 2, active: true, monthly_income_minor: 50000 }];
+    settings.categories = [{id: 11, behavior: "income", active: true, is_regular: true},
+      {id: 12, behavior: "income", active: true, is_regular: true},
+      {id: 13, behavior: "income", active: false, name: "Telif"}];
+    settings.member_incomes = [{ member_id: 2, effective_month: "2026-01", monthly_income_minor: 50000 },
+      { member_id: 2, effective_month: "2026-02", monthly_income_minor: 0 }];
+    transactions = [[1,11,200.01],[2,12,300],[2,13,9.99],[1,13,18.73,true]].map(([memberId,categoryId,amount,outsideBudget]) =>
+      ({type:"income",date:"2026-01-15",memberId,categoryId,amount,outsideBudget}));
+    const view = annualIncomeRows(2026);`);
+  assert.equal(run("view.sharedPlan"), true);
+  assert.equal(run("view.rows[0].plan"), null);
+  assert.equal(run("view.planned[0]"), 70001);
+  assert.equal(run("view.planned[1]"), 20001);
+  assert.equal(run("view.regularTotal[0]"), 50001);
+  assert.equal(run("view.rows[2].actual[0]"), 999);
+  assert.equal(run("view.total[0]"), 51000);
+  assert.equal(run("view.outside[0]"), 1873);
+  assert.equal(run("annualIncomeRows(2026, 2).total[0]"), 30999);
+  assert.equal(run("annualIncomeRows(2025).total[0]"), 0);
+  assert.equal(run("annualIncomeRows(2027).total[0]"), 0);
+  assert.equal(run("view.planned.reduce((a,b) => a+b,0)"), 290012);
+});
+
 test("tutar aramasında binlik ayırıcı isteğe bağlıdır", () => {
   for (const [language, text] of [["en", "1234.56"], ["tr", "1234,56"]]) {
     const evaluate = entryPage(language);
