@@ -7,6 +7,7 @@ function matchingTransaction(body, rows) {
   const description = title(body.title);
   const refund = body.transaction_type === "refund";
   return rows.some((row) => !row.private && !row.splitGroup && !row.installmentGroup && !row.recurringId &&
+    (row.cardUnit || null) === (body.card_unit || null) && Math.abs(row.cardMinor || 0) === (body.card_minor || 0) &&
     row.date === body.transaction_date && row.memberId === body.member_id && row.accountId === body.account_id &&
     (row.targetAccountId ?? null) === body.target_account_id && (row.categoryId ?? null) === body.category_id &&
     (row.refundOf ?? null) === (body.refund_of ?? null) && Boolean(row.outsideBudget) === Boolean(body.outside_budget) &&
@@ -168,7 +169,7 @@ function addAccountOptions(select, keepId, allowed = () => true, also = () => fa
   Object.entries(ACCOUNT_KIND_LABELS).forEach(([kind, label]) => {
     const rows = settings.accounts.filter((account) => account.kind === kind &&
       (includeForeign || !fxForeignAccount(account)) && (allowed(account.id) || account.id === keepId));
-    const options = optionsFor(rows, keepId, (account) => account.name + (fxForeignAccount(account) ? " ("+account.currency+")" : ""), also);
+    const options = optionsFor(rows, keepId, (account) => (select.id === "transaction-account" ? account.name : accountChoiceLabel(account)) + (fxForeignAccount(account) ? " ("+account.currency+")" : ""), also);
     if (!options.length) return;
     const group = document.createElement("optgroup");
     group.label = label;
@@ -305,7 +306,7 @@ function fillTargetAccounts(type, keepId) {
   if (type === "saving") {
     select.replaceChildren(...savingBoxes().map((account) => {
       const category = categories.find((c) => c.id === account.saving_category_id);
-      return new Option(`${inLanguage(category ? category.name : "Birikim")} (${account.name})`, String(account.id));
+      return new Option(`${inLanguage(category ? category.name : "Birikim")} (${accountChoiceLabel(account)})`, String(account.id));
     }));
   } else {
     select.replaceChildren(new Option("Hedef hesap seçin", ""));
@@ -321,11 +322,37 @@ function fillTargetAccounts(type, keepId) {
 }
 
 // Harcamanın aileye mi kişiye mi ait olduğunu kategori belirler; formda yalnız ne anlama geldiği yazar.
+function describeCardUnit(account, type) {
+  const field = byId("card-fx");
+  const unit = byId("card-unit");
+  const enabled = !editingId && account?.kind === "kredi_karti" && account.track_balance &&
+    ["expense", "refund"].includes(type) && !splitActive;
+  field.hidden = !enabled;
+  if (!unit.options.length || unit.options[0].value !== familyCurrency) {
+    unit.replaceChildren(...[familyCurrency, ...Object.keys(CURRENCY_NAMES).filter((u) => u !== familyCurrency)]
+      .map((code) => new Option(code, code)));
+  }
+  const foreign = enabled && unit.value !== familyCurrency;
+  byId("card-original").hidden = !foreign;
+  byId("card-native").required = foreign;
+  const rate = byId("card-rate");
+  rate.hidden = !foreign;
+  if (foreign) {
+    const native = toMinor(byId("card-native").value);
+    const amount = toMinor(byId("transaction-amount").value);
+    rate.textContent = native > 0 && amount > 0 ? `${formatDate(byId("transaction-date").value)} · 1 ${unit.value} = ${(amount / native).toLocaleString(NUM_LOCALE, {maximumFractionDigits: 6})} ${familyCurrency}`
+      : inLanguage("Tutar alanına bankanın kaydettiği karşılığı yazın.");
+  }
+}
+byId("card-unit").addEventListener("change", describeEntry);
+byId("card-native").addEventListener("input", describeEntry);
+
 function describeEntry() {
   const type = byId("transaction-type").value;
   byId("transaction-type-help").textContent = TRANSACTION_TYPE_HELP[type] || "";
   const account = settings.accounts.find((a) => a.id === Number(byId("transaction-account").value));
   const category = categories.find((c) => c.id === Number(byId("transaction-category").value));
+  describeCardUnit(account, type);
   const oneOff = type === "income" && Boolean(byId("transaction-category").value) && !regularChosen();
   byId("outside-field").hidden = !oneOff;
   let note = "";
@@ -504,6 +531,13 @@ function applyRefundOriginal() {
   if ([...byId("transaction-category").options].some((o) => o.value === String(original.categoryId))) byId("transaction-category").value = String(original.categoryId);
   if (original.memberId) byId("transaction-member").value = String(original.memberId);
   if (original.accountId && controlsAccount(original.accountId)) byId("transaction-account").value = String(original.accountId);
+  describeEntry();
+  byId("card-unit").value = original.cardUnit || familyCurrency;
+  if (original.cardUnit) {
+    const parts = original.installmentGroup ? installmentsOf(original) : [original];
+    const returned = transactions.filter((t) => t.refundOf === original.id);
+    byId("card-native").value = formatSigned([...parts, ...returned].reduce((sum, row) => sum + row.cardMinor, 0) / 100);
+  }
   describeEntry();
   if (!byId("transaction-description").value.trim()) byId("transaction-description").value = inLanguage("{0} iadesi", original.title).slice(0, 80);
   const left = Math.round(purchaseTotal(original) * 100) - (refundTotals(editingId).get(original.id) || 0);

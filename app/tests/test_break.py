@@ -92,6 +92,8 @@ class BreakTests(ReviewCase):
     def test_years_closed_before_the_update_are_kept_too(self) -> None:
         before = self.close_with_limits()
         with closing(sqlite3.connect(config.DATABASE_PATH)) as old:
+            for field in ("card_unit", "card_minor", "card_rate_date", "card_settled_minor"):
+                old.execute(f"ALTER TABLE transactions DROP COLUMN {field}")
             old.executescript("ALTER TABLE categories DROP COLUMN category_group_id; DROP TABLE category_groups;"
                               "ALTER TABLE categories DROP COLUMN category_type_id; DROP TABLE category_types;"
                               "ALTER TABLE year_closings DROP COLUMN reserved_minor;")

@@ -26,6 +26,7 @@ function statementFigure(account) {
   if (card.remaining_minor && card.due_date) parts.push(`son ödeme ${formatDate(card.due_date)}`);
   if (card.overdue_minor) parts.push(`${formatMoney(card.overdue_minor / 100)} önceki ekstreden gecikmiş`);
   if (card.paid_minor && card.remaining_minor) parts.push(`${formatMoney(card.paid_minor / 100)} ödendi`);
+  if (!card.remaining_minor && cardDebt(account) > 0) parts.push(inLanguage("Açık dönem borcu var. Erken ödeme yapabilirsiniz."));
   const actions = makeElement("div", "card-figure-actions");
   const owing = card.remaining_minor || cardDebt(account) > 0;
   if (owing) actions.appendChild(actionButton("Borcu ödedim", account.name, () => payCard(account), "btn btn-primary btn-sm"));
@@ -187,18 +188,49 @@ function cardPanel(account) {
   history.append(makeElement("h3", "", "Dönem harcamaları"), periodChart(account, period));
   detail.append(history, periodBreakdown(account, period));
   panel.append(header, figures, detail);
+  if (card.units?.length) {
+    const currencies = makeElement("div", "card-figures");
+    for (const part of card.units) {
+      const money = (n) => new Intl.NumberFormat(NUM_LOCALE, {style: "currency", currency: part.unit}).format(n / 100);
+      currencies.append(cardFigure(part.unit, money(part.debt_minor),
+        inLanguage("Ekstre {0} · Ödenen {1} · Kalan {2}", money(part.statement_minor), money(part.paid_minor), money(part.remaining_minor))));
+    }
+    panel.appendChild(currencies);
+  }
   const plans = installmentPlans(account);
   if (plans) panel.appendChild(plans);
   return panel;
 }
 
 let selectedCardId = null;
+let cardOwner = null;
+let cardViewer;
+byId("card-owner").addEventListener("change", (event) => {
+  cardOwner = event.target.value;
+  selectedCardId = null;
+  renderCards();
+});
 
 function renderCards() {
   const list = byId("card-list");
   const focused = document.activeElement && document.activeElement.closest(".period-bar") ? document.activeElement.getAttribute("aria-label") : null;
   list.replaceChildren();
-  const cards = settings.accounts.filter((account) => account.active && account.card && controlsOwner(account.owner_member_id));
+  const available = settings.accounts.filter((a) => a.active && a.card && controlsOwner(a.owner_member_id));
+  const owners = new Set(available.map((a) => a.owner_member_id ?? 0));
+  const select = byId("card-owner");
+  const own = viewerId();
+  const choices = settings.members.filter((m) => owners.has(m.id) || m.id === own)
+    .map((m) => new Option(m.name, String(m.id)));
+  if (owners.has(0)) choices.push(new Option(inLanguage("Ortak kartlar"), "0"));
+  if (own !== cardViewer || !choices.some((o) => o.value === cardOwner)) {
+    cardViewer = own;
+    cardOwner = own && choices.some((o) => o.value === String(own)) ? String(own) : choices[0]?.value;
+    selectedCardId = null;
+  }
+  select.replaceChildren(...choices);
+  select.value = cardOwner || "";
+  byId("card-owner-field").hidden = !available.length;
+  const cards = available.filter((a) => String(a.owner_member_id ?? 0) === cardOwner);
   const picker = byId("card-picker");
   const shown = cards.find((account) => account.id === selectedCardId) || cards[0];
   picker.hidden = cards.length < 2;
@@ -217,6 +249,10 @@ function renderCards() {
   if (pickerFocused) picker.querySelector('[aria-pressed="true"]')?.focus();
   byId("card-totals").hidden = !cards.length;
   if (!cards.length) {
+    if (available.length) {
+      list.appendChild(makeElement("section", "card card-empty", "Bu üyeye ait etkin kart yok."));
+      return;
+    }
     const empty = makeElement("section", "card card-empty", "Henüz kredi kartı yok. ");
     empty.appendChild(actionButton("Kart ekle", "Kart ekle", () => openSettingsDialog("accounts", null, { kind: "kredi_karti" })));
     list.appendChild(empty);

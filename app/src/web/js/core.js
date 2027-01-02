@@ -2,6 +2,14 @@
 // Dosyalar index.html'deki sırayla yüklenir ve aynı genel kapsamı paylaşır.
 
 // Ailenin para birimi. Sayılar her durumda Türkçe yazılır; yalnız birim değişir.
+// Kaynak hesap seçimi üye bazında yapılır. Birden çok sahibi gösteren listelerde ad çakışmasını ayır.
+function accountChoiceLabel(account) {
+  if (account.name_hidden || !settings.accounts.some((a) => a.id !== account.id && !a.name_hidden &&
+      a.name.toLocaleLowerCase("tr-TR") === account.name.toLocaleLowerCase("tr-TR"))) return account.name;
+  const owner = settings.members.find((m) => m.id === account.owner_member_id);
+  return account.name + " · " + (owner?.name || inLanguage("Ortak"));
+}
+
 const CURRENCY_NAMES = { TRY: "Türk lirası (₺)", USD: "ABD doları ($)", EUR: "Euro (€)", GBP: "İngiliz sterlini (£)" };
 let familyCurrency = "TRY";
 let money, wholeMoney;
@@ -263,6 +271,8 @@ async function loadPersistedTransactions(automatic = false) {
       private: Boolean(transaction.private),
       date: normalizeDate(transaction.transaction_date),
       amount: transaction.amount_minor / 100,
+      cardUnit: transaction.card_unit, cardMinor: transaction.card_minor, cardRateDate: transaction.card_rate_date,
+      cardSettled: transaction.card_settled_minor,
       fx: transaction.reporting_currency && (transaction.source_currency !== transaction.reporting_currency ||
                (transaction.target_currency && transaction.target_currency !== transaction.reporting_currency))
         ? {source:transaction.source_currency,target:transaction.target_currency,

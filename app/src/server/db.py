@@ -218,7 +218,31 @@ def apply_migrations(connection: sqlite3.Connection, upto: int | None = None) ->
             print("Kategori geçişi tamamlandı. Önceki kayıtların tüm alanları doğrulandı.", flush=True)
         files = [(v, path) for v, path in files if v > 49]
     for version, path in files:
+        if version == 51:
+            rebuild_accounts(connection, path)
+            continue
         connection.executescript("BEGIN;\n" + path.read_text(encoding="utf-8") + f"\nPRAGMA user_version = {version};\nCOMMIT;")
+
+
+def rebuild_accounts(connection: sqlite3.Connection, path: Path) -> None:
+    """SQLite tablo yenilemesinde bağlı kayıtların silinmesini önle ve ilişkileri doğrula."""
+    connection.commit()
+    enabled = connection.execute("PRAGMA foreign_keys").fetchone()[0]
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        if connection.execute("PRAGMA foreign_keys").fetchone()[0]:
+            raise sqlite3.IntegrityError("Hesap tablosu güncellenemedi")
+        before = migration_snapshot(connection, {"accounts": "*"})
+        connection.executescript("BEGIN IMMEDIATE;\n" + path.read_text(encoding="utf-8"))
+        if (before != migration_snapshot(connection, {"accounts": "*"}) or
+                connection.execute("PRAGMA foreign_key_check").fetchone()):
+            raise sqlite3.IntegrityError("Hesap geçişinde kayıtlar doğrulanamadı")
+        connection.execute("PRAGMA user_version = 51")
+        connection.commit()
+    finally:
+        if connection.in_transaction:
+            connection.rollback()
+        connection.execute(f"PRAGMA foreign_keys = {enabled}")
 
 
 def has_data_tables(connection: sqlite3.Connection) -> bool:

@@ -90,6 +90,16 @@ def check_restored(connection: sqlite3.Connection) -> None:
                           " WHERE t.transaction_type='transfer' AND a.saving_category_id IS NOT NULL"
                           " AND a.owner_member_id IS NOT NULL AND t.member_id IS NOT a.owner_member_id").fetchone():
         raise ApiError(400, "Kişisel birikim aktarımının sahibi uyuşmuyor")
+    if connection.execute("""
+        SELECT 1 FROM transactions t LEFT JOIN accounts a ON
+        a.id = CASE WHEN t.transaction_type='transfer' THEN t.target_account_id ELSE t.account_id END
+        WHERE (t.card_unit IS NULL AND (t.card_minor IS NOT NULL OR t.card_rate_date IS NOT NULL OR t.card_settled_minor IS NOT NULL))
+           OR (t.card_unit IS NOT NULL AND (a.id IS NULL OR a.kind <> 'kredi_karti' OR NOT a.track_balance
+              OR t.card_minor IS NULL OR t.card_minor = 0 OR (t.card_minor > 0) <> (t.amount_minor > 0)
+              OR t.card_rate_date IS NULL OR t.card_rate_date > t.transaction_date OR t.transaction_date < a.opening_date
+              OR t.transaction_type NOT IN ('expense','transfer') OR t.card_settled_minor < 0
+              OR (t.transaction_type='transfer') <> (t.card_settled_minor IS NOT NULL))) LIMIT 1""").fetchone():
+        raise ApiError(400, "Kart ekstresi para birimi veya tutarı geçersiz")
     for name, in connection.execute("SELECT name FROM category_types UNION ALL SELECT name FROM category_groups"):
         try:
             clean_name(name, "Kategori türü")
