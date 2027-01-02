@@ -6,6 +6,7 @@ import calendar
 import sqlite3
 from datetime import date, timedelta
 
+import card_currency
 from fields import next_month
 from access import ApiError
 from investments import to_try, trade_cash_minor
@@ -19,6 +20,8 @@ def movement_history(connection: sqlite3.Connection, accounts: list[dict], today
     candidate = bool(accounts) and "currency" in accounts[0].keys()
     source_amount = "COALESCE(t.source_native_minor,t.amount_minor)" if candidate else "t.amount_minor"
     target_amount = "COALESCE(t.target_native_minor,t.amount_minor)" if candidate else "t.amount_minor"
+    if candidate and connection.execute("PRAGMA user_version").fetchone()[0] >= 50:
+        target_amount = "COALESCE(t.card_settled_minor,t.target_native_minor,t.amount_minor)"
     # Eski SQLite sürümlerindeki 999 parametre sınırının altında kal.
     for offset in range(0, len(accounts), 400):
         batch = accounts[offset:offset + 400]
@@ -103,6 +106,12 @@ def due_after(cut: date, payment_day: int | None) -> date | None:
     return due if due > cut else day_of_month(cut.year, cut.month + 1, payment_day)
 
 
+def total_credit_difference(connection, card_id, start, end):
+    return connection.execute("SELECT COALESCE(SUM(card_settled_minor - amount_minor), 0) FROM transactions "
+                              "WHERE target_account_id = ? AND transaction_date > ? AND transaction_date <= ?",
+                              (card_id, start, end)).fetchone()[0]
+
+
 def card_summary(connection: sqlite3.Connection, card: dict, today: date, balance: int | None = None) -> dict[str, object]:
     """Ekstre dönemi harcaması, son ekstrenin ödenme durumu ve limit kullanımı."""
 
@@ -129,6 +138,12 @@ def card_summary(connection: sqlite3.Connection, card: dict, today: date, balanc
         statement = max(0, -card["opening_balance_minor"])
     else:
         statement = max(0, spent(previous, last))
+    units = {}
+    if tracked and connection.execute("PRAGMA user_version").fetchone()[0] >= 50 and connection.execute(
+            "SELECT 1 FROM transactions WHERE card_unit IS NOT NULL AND (account_id=? OR target_account_id=?) LIMIT 1",
+            (card["id"], card["id"])).fetchone():
+        units = card_currency.positions(connection, card, today.isoformat(), last.isoformat())
+
     def credited(after: date) -> int:
         """Karta o günden sonra giren para: ödeme ve gelir. Bakiyesi izlenen kartta iade de borcu kapatır; açılış
         tarihinden önce girenler açılış borcundan zaten düşülmüştür."""
@@ -136,6 +151,8 @@ def card_summary(connection: sqlite3.Connection, card: dict, today: date, balanc
             after = max(after, date.fromisoformat(card["opening_date"]) - timedelta(days=1))
         money = total("((transaction_type = 'transfer' AND target_account_id = ?) OR (transaction_type = 'income' AND account_id = ?))"
                       " AND transaction_date > ? AND transaction_date <= ?", card["id"], card["id"], after.isoformat(), today.isoformat())
+        if units:
+            money += total_credit_difference(connection, card["id"], after.isoformat(), today.isoformat())
         if not tracked:
             return money
         return money - total("account_id = ? AND transaction_type = 'expense' AND amount_minor < 0 AND transaction_date > ?"
@@ -160,6 +177,7 @@ def card_summary(connection: sqlite3.Connection, card: dict, today: date, balanc
     due = due_after(last, card["payment_day"])
     next_due = due_after(upcoming, card["payment_day"])
     return {
+        "units": list(units.values()),
         "statement_date": last.isoformat(),
         "due_date": due.isoformat() if due else None,
         "statement_minor": statement,

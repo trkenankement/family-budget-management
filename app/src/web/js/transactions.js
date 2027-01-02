@@ -13,6 +13,11 @@ const searchFold = (text) => String(text).toLocaleLowerCase("tr-TR").normalize("
 
 const filterActive = () => FILTER_FIELDS.some((key) => (key === "scope" ? txFilter.scope !== "month" : txFilter[key] !== ""));
 
+function amountInAccount(t, account) {
+  const received = t.cardSettled ?? t.fx?.targetReport;
+  return account && t.targetAccountId === account && received != null ? received / 100 : t.amount;
+}
+
 function filteredTransactions() {
   const words = searchFold(txFilter.text).split(/\s+/).filter(Boolean);
   const min = parseAmount(txFilter.min);
@@ -29,7 +34,7 @@ function filteredTransactions() {
     if (account && t.accountId !== account && t.targetAccountId !== account) return false;
     if (txFilter.member && t.memberId !== Number(txFilter.member)) return false;
     if (txFilter.category && t.categoryId !== Number(txFilter.category) && savingMove(t)?.category.id !== Number(txFilter.category)) return false;
-    const amount = Math.abs(t.fx?.targetReport!=null && account && t.targetAccountId===account ? t.fx.targetReport/100 : t.amount);
+    const amount = Math.abs(amountInAccount(t, account));
     if (amount < min || amount > max) return false;
     if (!words.length) return true;
     const haystack = searchFold([t.title, t.category, savingMove(t)?.category.name || "", t.member, t.account, t.targetAccount, formatMoney(amount), localNumber(amount.toFixed(2).replace(".", ","))].join(" "));
@@ -50,7 +55,7 @@ function filterSummary(rows) {
   add("gelir", total((t) => t.type === "income"));
   if (account) {
     add("gelen transfer", rows.filter(t=>t.type==="transfer"&&t.targetAccountId===account)
-        .reduce((sum,t)=>sum+(t.fx?.targetReport!=null ? t.fx.targetReport/100 : t.amount),0));
+        .reduce((sum,t)=>sum + amountInAccount(t, account),0));
     add("giden transfer", total((t) => t.type === "transfer" && t.accountId === account));
   } else {
     add("transfer", total((t) => t.type === "transfer"));
@@ -249,6 +254,10 @@ function transactionRow(transaction, allowDelete) {
   const move = savingMove(transaction);
   const sub = makeElement("span", "tx-sub", move ? `${move.category.name}: ${move.saved ? "ayrılan" : "geri alınan"}` : transfer ? "Transfer" : transaction.category);
   if (!transaction.private) sub.appendChild(makeElement("span", "tx-who", `, ${transaction.member}, ${account}`));
+  if (transaction.cardUnit) {
+    const rate = Math.abs(transaction.amount * 100 / transaction.cardMinor);
+    textBox.appendChild(makeElement("small", "price-meta", `${formatSigned(transaction.cardMinor / 100)} ${transaction.cardUnit} · ${formatDate(transaction.cardRateDate)} · 1 ${transaction.cardUnit} = ${rate.toLocaleString(NUM_LOCALE, {maximumFractionDigits: 6})} ${familyCurrency}`));
+  }
   if (transaction.fx) {
     const fx=transaction.fx;
     const legs=fxMoney(fx.sourceMinor,fx.source)+(fx.target ? " → "+fxMoney(fx.targetMinor,fx.target) : "");
@@ -264,7 +273,7 @@ function transactionRow(transaction, allowDelete) {
   addCell(row, account, "tx-account");
   const incoming = transaction.type === "income" || refund;
   const sign = incoming ? "+" : transaction.type === "expense" ? "−" : "";
-  const reportAmount=transaction.fx?.targetReport!=null && Number(txFilter.account)===transaction.targetAccountId ? transaction.fx.targetReport/100 : transaction.amount;
+  const reportAmount = amountInAccount(transaction, Number(txFilter.account));
   addCell(row, `${sign}${formatMoney(Math.abs(reportAmount))}`, `tx-amount ${incoming ? "amount-in" : transfer ? "amount-transfer" : "amount-out"}`);
   if (allowDelete) {
     const actionCell = makeElement("td", "tx-actions");
@@ -275,7 +284,7 @@ function transactionRow(transaction, allowDelete) {
       actionCell.appendChild(lock);
     } else if (transaction.id && !transaction.private && canChangeRecord(transaction.memberId, transaction.accountId, transaction.type)) {
       const actions = makeElement("div", "row-actions");
-      if (!transaction.fx) actions.appendChild(actionButton("Düzenle", `${transaction.title} işlemini düzenle`, () => openDialog(transaction)));
+      if (!transaction.fx && !transaction.cardUnit) actions.appendChild(actionButton("Düzenle", `${transaction.title} işlemini düzenle`, () => openDialog(transaction)));
       actions.appendChild(actionButton("Sil", `${transaction.title} işlemini sil`, () => deleteTransaction(transaction)));
       actionCell.appendChild(actions);
     }

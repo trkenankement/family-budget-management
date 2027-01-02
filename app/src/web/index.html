@@ -700,6 +700,11 @@
           <p class="dialog-note" id="installment-hint" aria-live="polite"></p>
         </div>
         <label id="target-field" hidden><span id="target-label-text">Hedef hesap</span><select id="transaction-target" name="target_account"></select></label>
+        <div class="form-row" id="card-fx" hidden>
+          <label>Ekstre para birimi<select id="card-unit"></select></label>
+          <label id="card-original" hidden>Ekstre tutarı<input id="card-native" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <p id="card-rate" class="field-help" hidden></p>
         <fieldset id="fx-details" hidden>
             <legend>Döviz işlemi</legend>
             <p id="fx-summary" class="field-help" aria-live="polite"></p>
@@ -757,6 +762,10 @@
       <div class="dialog-body">
         <p id="pay-card-debt"></p>
         <label>Hangi hesaptan ödediniz?<select id="pay-card-source" required></select></label>
+        <div id="pay-units" class="form-row" hidden>
+          <label>Ekstre para birimi<select id="pay-unit"></select></label>
+          <label id="pay-original">Kapatılan ekstre tutarı<input id="pay-native" inputmode="decimal" autocomplete="off"></label>
+        </div>
         <div class="form-row"><label>Ödenen tutar (TL)<input id="pay-card-amount" type="text" inputmode="decimal" autocomplete="off" required></label><label>Tarih<input id="pay-card-date" type="date" min="2000-01-01" required></label></div>
         <p class="dialog-note">Yeni harcama yazılmaz: kart harcamalarınız zaten kategorileriyle kayıtlı. Yalnız hesabınızdaki para ve kart borcu azalır. Gerçek ödemeyi bankanızdan yapın.</p>
         <p class="notice danger" id="pay-card-error" role="alert" hidden></p>
