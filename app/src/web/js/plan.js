@@ -30,6 +30,50 @@ function personalLimits(member, month = selectedMonth) {
   });
 }
 
+byId("income-comparison-member").addEventListener("change", () => renderIncomeComparison(planYear()));
+
+function renderIncomeComparison(year) {
+  const panel = byId("income-comparison");
+  panel.hidden = !sees("budget") || members.some((m) => m.income_hidden);
+  const body = byId("income-comparison-body");
+  const select = byId("income-comparison-member");
+  const choice = Number(select.value);
+  body.replaceChildren();
+  select.replaceChildren();
+  if (panel.hidden) return;
+  select.add(new Option(inLanguage("Aile toplamı"), "0"));
+  for (const member of members) select.add(new Option(member.name, String(member.id)));
+  if (members.some((m) => m.id === choice)) select.value = String(choice);
+  const data = annualIncomeRows(year, Number(select.value));
+  byId("income-shared-note").hidden = !data.sharedPlan;
+  const head = document.createElement("tr");
+  for (const label of ["Kategori", String(year), ...data.months.map(monthWord), "Yıllık toplam"]) {
+    const cell = makeElement("th", head.cells.length >= 2 ? "align-right" : "", label);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  byId("income-comparison-head").replaceChildren(head);
+  function line(name, label, values, summary) {
+    const row = makeElement("tr", summary ? "group-row" : "");
+    const cell = makeElement("th", "", name);
+    cell.scope = "row";
+    row.append(cell);
+    addCell(row, label);
+    for (const minor of [...values, values.reduce((a, b) => a + b, 0)]) addCell(row, formatMoney(minor / 100), "align-right");
+    body.append(row);
+  }
+  function compare(name, plan, actual, summary = false) {
+    if (plan) line(name, "Plan", plan, summary);
+    line(name, "Gerçekleşen", actual, summary);
+    if (plan) line(name, "Fark", actual.map((v, i) => v - plan[i]), summary);
+  }
+  compare("Bütçeye dahil", data.planned, data.total, true);
+  if (data.sharedPlan) compare("Düzenli gelir toplamı", data.planned, data.regularTotal, true);
+  for (const row of data.rows) compare(row.category.name, row.plan, row.actual);
+  line("Bütçe dışı", "Gerçekleşen", data.outside, true);
+  line("Tüm gelirler", "Gerçekleşen", data.total.map((v, i) => v + data.outside[i]), true);
+}
+
 // ---- Yıl seçimi ve özet ----
 const currentYear = () => Number((settings.today || currentDateValue()).slice(0, 4));
 
@@ -137,6 +181,7 @@ function renderPlan() {
   const annualBase = expectedAnnualIncome(year);
   const { targets, total } = categoryAllocation(annualBase, year);
   renderPlanStats(year, annualBase, total);
+  renderIncomeComparison(year);
   const spending = categories.reduce((sum, c) => sum + (isSpending(c) ? targets.get(c.id) : 0), 0);
   byId("plan-allocation").textContent = `Toplam tahsis ${formatMoney(total / 100)} · Harcanabilir bütçe ${formatMoney(spending / 100)} · Birikim ve yatırım ${formatMoney((total - spending) / 100)}`;
   const incomes = settings.categories.filter((category) => category.behavior === "income");

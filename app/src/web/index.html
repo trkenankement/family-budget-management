@@ -450,6 +450,18 @@
           <div class="card-header"><h2 class="card-title">Kategori bütçeleri</h2><span class="card-meta">Yıllık bütçe 12 aya eşit bölünür. Oran değişikliği yalnız seçili yılı etkiler.</span></div>
           <div class="table-wrap"><table class="table table-vcenter plan-table"><thead><tr><th scope="col">Kategori</th><th scope="col">Tür</th><th scope="col" class="align-right">Oran</th><th scope="col" class="align-right">Yıllık bütçe</th><th scope="col" class="align-right">Aylık bütçe</th><th scope="col"><span class="visually-hidden">Düzenle</span></th></tr></thead><tbody id="plan-categories"></tbody></table></div>
         </section>
+        <section class="card" id="income-comparison" hidden>
+          <div class="card-header"><h2 class="card-title" id="income-comparison-title">Yıllık gelir karşılaştırması</h2>
+            <label class="year-select">Üye<select class="form-select" id="income-comparison-member"></select></label>
+          </div>
+          <p class="card-body" id="income-comparison-note">Fark, gerçekleşen tutardan plan çıkarılarak hesaplanır. Sıfır, o ay için tutar kaydedilmediğini gösterir. Gelecek ayların planı yıllık farka dahildir. Bütçe dışı gelir ayrıca gösterilir.</p>
+          <p class="card-body" id="income-shared-note" hidden>Düzenli gelir planı üye bazındadır. Kategori dağılımı bilinmediği için plan ve fark yalnız düzenli gelir toplamında gösterilir.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-labelledby="income-comparison-title">
+            <table class="table table-vcenter report-table" aria-describedby="income-comparison-note">
+              <thead id="income-comparison-head"></thead><tbody id="income-comparison-body"></tbody>
+            </table>
+          </div>
+        </section>
         <section class="card" id="year-close-panel" hidden>
           <div class="card-header"><h2 class="card-title" id="year-close-title">Yıl sonu</h2><button type="button" class="btn btn-primary" id="year-close-button">Yılı kapat</button></div>
           <div class="card-body">
