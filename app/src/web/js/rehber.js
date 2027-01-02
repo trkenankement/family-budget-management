@@ -7,7 +7,7 @@ const GUIDES = {
     "Kategori çubuğu kırmızıysa o kategoride bütçe aşılmıştır. Üstüne dokununca o kategorinin işlemleri açılır.",
     "\"Yaklaşan ödemeler\" kendiliğinden kaydedilmez: ödediyseniz Kaydet, o ay yoksa Atla deyin."]],
   me: () => ["Yalnız size ait bilgiler: harcamanız, sınırınız, hesaplarınız ve hedefleriniz.", [
-    "\"Harcama sınırım\" bu ay kendiniz için ne kadar harcayabileceğinizi gösterir. Aile harcamaları bu sınırdan düşmez.",
+    "Bütçem ve birikimim bölümünde harcama sınırınızı ve kişisel hesaplarınıza aktardığınız net katkıyı görebilirsiniz.",
     "Kayıtlarınızı ailenizle paylaşıp paylaşmayacağınızı sayfanın altından seçersiniz.",
     "PIN'inizi ya da şifrenizi buradan değiştirirsiniz."]],
   transactions: () => ["Para hareketlerinin tamamı: harcama, gelir, hesaplar arası aktarma ve iade.", [
@@ -52,6 +52,7 @@ const GUIDES = {
     isAdmin() && "Kimin neyi göreceğini Roller bölümünden belirleyin.",
     "Hesaptaki tutar gerçekle uyuşmuyorsa hesabı düzenleyip bugünkü gerçek tutarı yazın."]],
   settings: () => ["Uygulamanın genel ayarları; bu sayfayı yalnız yöneticiler görür.", [
+    "Grup ve türleri burada düzenleyin. Kategorileri ve yıllık oranları Yıllık Plan’da seçin.",
     "Kullanmadığınız sayfaları menüden kaldırabilirsiniz; kayıtlar silinmez.",
     "Yedek her gün kendiliğinden alınır. Ara sıra bir yedeği başka bir cihaza da kopyalayın.",
     "Denemek için demo verisi yükleyebilirsiniz; kendi kayıtlarınıza karışmaz."]]

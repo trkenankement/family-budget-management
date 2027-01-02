@@ -193,7 +193,7 @@
               <div class="budget-summary">
                 <div><span>Harcamaya ayrılan</span><strong id="pool-allocated">—</strong></div>
                 <div><span>Harcanabilir kalan</span><strong id="pool-remaining">—</strong></div>
-                <div><span>Sağlık ve yatırıma ayrılacak</span><strong id="pool-reserved">—</strong></div>
+                <div><span>Birikim ve yatırıma ayrılan</span><strong id="pool-reserved">—</strong></div>
               </div>
               <div class="progress-line" aria-hidden="true"><span id="pool-progress"></span></div>
               <p class="card-note" id="budget-note"></p>
@@ -446,6 +446,7 @@
           <div class="stat"><div class="stat-label">Aylık ayrılan</div><div class="stat-value" id="monthly-allocation">—</div><div class="stat-note" id="monthly-note">Ek gelir hariç</div></div>
         </div>
         <section class="card">
+          <p class="card-body" id="plan-allocation"></p>
           <div class="card-header"><h2 class="card-title">Kategori bütçeleri</h2><span class="card-meta">Yıllık bütçe 12 aya eşit bölünür. Oran değişikliği yalnız seçili yılı etkiler.</span></div>
           <div class="table-wrap"><table class="table table-vcenter plan-table"><thead><tr><th scope="col">Kategori</th><th scope="col">Tür</th><th scope="col" class="align-right">Oran</th><th scope="col" class="align-right">Yıllık bütçe</th><th scope="col" class="align-right">Aylık bütçe</th><th scope="col"><span class="visually-hidden">Düzenle</span></th></tr></thead><tbody id="plan-categories"></tbody></table></div>
         </section>
@@ -453,10 +454,10 @@
           <div class="card-header"><h2 class="card-title" id="year-close-title">Yıl sonu</h2><button type="button" class="btn btn-primary" id="year-close-button">Yılı kapat</button></div>
           <div class="card-body">
             <p class="card-muted" id="year-close-status"></p>
-            <div class="year-totals"><div><span>Gerçekleşen gelir</span><strong id="year-income">—</strong><small class="card-muted" id="year-outside"></small></div><div><span>Harcama ve bağış tahsisi</span><strong id="year-allocated">—</strong></div><div><span>Harcanan</span><strong id="year-spent">—</strong></div><div><span>Kalan</span><strong id="year-leftover">—</strong></div></div>
+            <div class="year-totals"><div><span>Gerçekleşen gelir</span><strong id="year-income">—</strong><small class="card-muted" id="year-outside"></small></div><div><span>Harcanabilir bütçe</span><strong id="year-allocated">—</strong></div><div><span>Ayrılan birikim ve yatırım</span><strong id="year-reserved">—</strong></div><div><span>Toplam tahsis</span><strong id="year-total-allocated">—</strong></div><div><span>Harcanan</span><strong id="year-spent">—</strong></div><div><span>Harcama bütçesinden kalan</span><strong id="year-leftover">—</strong></div></div>
             <p class="card-muted" id="year-transfer-note"></p>
           </div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="Kategori bazında yıl sonu"><table class="table table-vcenter year-table"><thead><tr><th scope="col">Kategori</th><th scope="col" class="align-right">Oran</th><th scope="col" class="align-right">Tahsis</th><th scope="col" class="align-right">Harcanan</th><th scope="col" class="align-right">Kalan</th></tr></thead><tbody id="year-close-rows"></tbody></table></div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Kategori bazında yıl sonu"><table class="table table-vcenter year-table"><thead><tr><th scope="col">Kategori</th><th scope="col" class="align-right">Oran</th><th scope="col" class="align-right">Tahsis</th><th scope="col" class="align-right">Harcama / net katkı</th><th scope="col" class="align-right">Kalan</th></tr></thead><tbody id="year-close-rows"></tbody></table></div>
         </section>
       </section>
 
@@ -524,6 +525,16 @@
             <button type="button" data-section="data-panel"><span>Son yedek</span><strong id="privacy-backup" aria-live="polite">Yükleniyor…</strong></button>
             <button type="button" data-section="settings-auto-fx"><span>İnternetten piyasa verisi</span><strong id="privacy-market"></strong></button>
           </div>
+        </section>
+        <section class="card" id="category-groups-card" data-admin hidden>
+          <div class="card-header"><h2 class="card-title">Kategori grupları</h2><button type="button" class="btn btn-sm" id="category-group-add">Grup ekle</button></div>
+          <ul class="value-list" id="category-group-rows"></ul>
+          <p class="field-help">Gruplar yalnızca liste düzenini belirler. Kategorileri Yıllık Plan’da taşıyabilirsiniz.</p>
+        </section>
+        <section class="card" id="category-types-card" data-admin hidden>
+          <div class="card-header"><h2 class="card-title">Kategori türleri</h2><button type="button" class="btn btn-sm" id="category-type-add"><span data-icon="plus" class="icon-start"></span>Tür ekle</button></div>
+          <ul class="value-list" id="category-type-rows"></ul>
+          <p class="card-footer card-muted">Tür adları ve sıraları düzenlenebilir. Kullanılmış bir türün hesaplama davranışı korunur. Kategorileri Yıllık Plan'da tanımladığınız türlere bağlayın.</p>
         </section>
         <section class="card">
           <div class="card-header"><h2 class="card-title">Görünen sayfalar</h2><span class="card-meta">Kapatılan sayfa menüden kalkar; kayıtlar silinmez</span></div>
@@ -607,6 +618,7 @@
       <section class="page" id="page-reports">
         <div class="toolbar">
           <h2 class="toolbar-title" id="report-title">Yıllık rapor</h2>
+          <span class="card-meta" id="report-allocation"></span>
           <div class="toolbar-actions"><label class="visually-hidden" for="report-year">Yıl</label><select id="report-year" class="form-select"></select><a class="btn" id="report-csv" download hidden><span data-icon="download" class="icon-start"></span>CSV indir</a></div>
         </div>
         <div class="card stat-strip">
@@ -856,7 +868,7 @@
           </div>
           <div id="settings-saving-field">
             <label>Birikim kutusu<select id="settings-saving" name="saving_category"></select></label>
-            <p class="field-help">Seçerseniz bu hesapta biriken para o yıllık plan kaleminin birikimi sayılır ve Aile Kasası'ndaki "Kalanı dağıt" buraya aktarabilir.</p>
+            <p class="field-help">Hesaba gelen net transferler seçilen kategoriye katkı sayılır. Kişisel pay için üye hesabı seçin.</p>
           </div>
           <label class="checkbox-label"><input id="settings-track" name="track_balance" type="checkbox"> Bakiyeyi izle</label>
           <p class="field-help">İşaretliyse hesapta ne kadar para olduğu gösterilir; değilse hesap yalnız neyle ödediğinizi belirtir.</p>
@@ -907,16 +919,25 @@
         </div>
         <div data-kind="categories">
           <div class="form-row">
-            <label>Grup<input id="settings-group" autocomplete="off" name="group" list="settings-groups" maxlength="40" required></label>
-            <label>Tür<select id="settings-behavior" name="behavior"><option value="expense">Harcama</option><option value="donation">Bağış</option><option value="reserve">Birikim (sağlık, acil durum)</option><option value="investment_allocation">Yatırım payı</option><option value="personal_goal">Kişisel hedef</option><option value="income">Gelir türü</option></select></label>
+            <label>Grup<select id="settings-group" name="group" required></select></label>
+            <label>Tür<select id="settings-behavior" name="category_type_id" required></select></label>
           </div>
           <p class="field-help" id="settings-behavior-help" aria-live="polite"></p>
-          <datalist id="settings-groups"></datalist>
+          <p class="field-help">Grup, tür ve sahiplik tüm yıllar için geçerlidir. Kapanmış yılın kayıtlı toplamları korunur.</p>
           <label id="settings-rate-field"><span id="settings-rate-label">Yıllık oran (%)</span><input id="settings-rate" name="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="Örn. 12 ya da 2,5" aria-describedby="settings-rate-note"></label>
           <p class="dialog-note" id="settings-rate-note"></p>
           <label id="settings-family-field">Kimin harcaması<select id="settings-is-family" name="is_family"><option value="family">Aile (ortak)</option><option value="personal">Kişisel (üyelere eşit bölünür)</option></select></label>
           <p class="field-help" id="settings-family-help" aria-live="polite"></p>
           <label class="checkbox-label" id="settings-regular-field"><input type="checkbox" id="settings-is-regular"> Düzenli gelir (maaş gibi her ay beklenen)</label>
+        </div>
+        <div data-kind="category_groups">
+          <label>Sıra<input id="settings-group-order" type="number" min="0" max="1000000" step="1"></label>
+        </div>
+        <div data-kind="category_types">
+          <label>Sahiplik<select id="settings-type-owner"><option value="family">Aile (ortak)</option><option value="personal">Kişisel</option><option value="category" disabled>Kategoriye göre</option></select></label>
+          <label>Hesaplama davranışı<select id="settings-type-behavior" required><option value="expense">Harcama</option><option value="donation">Bağış</option><option value="reserve">Birikim</option><option value="investment_allocation">Yatırım payı</option><option value="personal_goal">Kişisel hedef</option><option value="income">Gelir</option></select></label>
+          <p class="field-help" id="settings-type-help" aria-live="polite"></p>
+          <label>Sıra<input id="settings-type-order" type="number" min="0" max="1000000" step="1"></label>
         </div>
         <div data-kind="goals">
           <label>Kimin hedefi<select id="settings-goal-member" name="goal_member"></select></label>
@@ -1085,19 +1106,6 @@
         <p class="notice danger" id="second-error" hidden role="alert"></p>
       </div>
       <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="second-cancel">Vazgeç</button><button type="submit" class="btn btn-primary" id="second-submit">Devam</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="group-dialog" class="app-dialog" aria-labelledby="group-dialog-title">
-    <form id="group-form">
-      <div class="dialog-heading"><h2 id="group-dialog-title">Grubu düzenle</h2><button type="button" class="btn-close" id="group-close" aria-label="Kapat"></button></div>
-      <div class="dialog-body">
-        <label>Grup adı<input id="group-name" autocomplete="off" maxlength="40" required></label>
-        <p class="field-help" id="group-note"></p>
-        <label id="group-position-field">Listedeki yeri<select id="group-position"></select></label>
-        <p class="notice danger" id="group-error" hidden role="alert"></p>
-      </div>
-      <div class="dialog-actions"><button type="button" class="btn btn-ghost-danger" id="group-remove">Grubu kaldır</button><span class="spacer"></span><button type="button" class="btn" id="group-cancel">Vazgeç</button><button type="submit" class="btn btn-primary">Kaydet</button></div>
     </form>
   </dialog>
 

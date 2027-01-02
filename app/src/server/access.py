@@ -367,7 +367,7 @@ class Viewer:
         owner, kasa = self.accounts.get(account_id, (None, False))
         if kasa:
             return self.sees_kasa or owner == self.id
-        if account_id in self.investment_accounts:
+        if account_id in self.investment_accounts or (owner is not None and account_id in self.boxes):
             return self.sees_investment(owner)
         return self.open_to(owner, self.sees_kasa if owner is None else self.sees_budget)
 
@@ -413,6 +413,9 @@ class Viewer:
         if self.id in (row["member_id"], source_owner, target_owner):
             return True
         transfer = row["transaction_type"] == "transfer"
+        if transfer and any(key in self.boxes and self.accounts[key][0] is not None
+                            for key in (row["account_id"], row["target_account_id"])):
+            return False
         shared_money = source_kasa or target_kasa or (
             transfer and (row["account_id"] in self.boxes or row["target_account_id"] in self.boxes))
         if shared_money and self.sees_kasa:
@@ -445,6 +448,8 @@ def check_write(connection: sqlite3.Connection, viewer: Viewer | None, method: s
     data = payload if isinstance(payload, dict) else {}
     if resource == "accounts":
         check_personal_account(connection, viewer, method, current, data)
+    if resource in ("category_types", "category_groups") and not viewer.is_admin:
+        raise ApiError(403, "Kategori türlerini ve gruplarını yalnız yönetici düzenleyebilir")
     if viewer.sees_all:
         return
     check_hidden_references(connection, viewer, resource, data)
@@ -638,7 +643,7 @@ def check_family_settings(connection: sqlite3.Connection, viewer: Viewer, method
             require_own(data.get("owner_member_id", current["owner_member_id"] if current is not None else None))
             # Türü "ortak" olan yeni hesap, işaret gönderilmese de kasa sayılır.
             kasa = data.get("is_kasa", bool(current["is_kasa"]) if current is not None else data.get("kind") == "ortak")
-            if (kasa and not (current is not None and current["is_kasa"])) or data.get("saving_category_id") is not None:
+            if kasa and not (current is not None and current["is_kasa"]):
                 raise ApiError(403, NOT_ALLOWED)
     if resource == "assets":
         if current is not None:
@@ -694,7 +699,7 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
         if account["id"] in hidden:
             account.update(name=hidden[account["id"]], kind=None, name_hidden=True, created_on=None)
         if not viewer.sees_account(account["id"]):
-            account.update(private=True, balance_minor=None, track_balance=False, opening_balance_minor=0, opening_date=None,
+            account.update(private=True, saving_category_id=None, balance_minor=None, track_balance=False, opening_balance_minor=0, opening_date=None,
                            credit_limit_minor=None, statement_day=None, payment_day=None, used=True)
             account.pop("card", None)
             account.pop("interest", None)
@@ -717,6 +722,11 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
     if not viewer.sees_budget:
         for entry in result["kasa"]:
             entry["family_paid"] = {key: value for key, value in entry["family_paid"].items() if key == str(viewer.id)}
+    if not viewer.is_admin:
+        personal = {str(c["id"]) for c in result["categories"] if not c["is_family"]}
+        for amounts in result["savings"].values():
+            for key in personal:
+                amounts.pop(key, None)
     if not viewer.sees_kasa:
         result["kasa"], result["savings"] = own_kasa(viewer, result["kasa"]), {}
         result["kasa_expectations"] = [row for row in result["kasa_expectations"] if row["member_id"] == viewer.id]
@@ -738,7 +748,7 @@ def filter_settings(viewer: Viewer, result: dict, own: set[int]) -> None:
         result["scenarios"], result["plan_rates"], result["year_rates"] = [], {}, {}
         # Kapanan yıl bilinmeli (kayıt eklenemez), tutarları değil.
         result["closings"] = [{**row, "income_minor": 0, "allocated_minor": 0, "spent_minor": 0, "leftover_minor": 0,
-                               "transfer_minor": 0, "moved_minor": 0, "target_category_id": None} for row in result["closings"]]
+                               "transfer_minor": 0, "reserved_minor": 0, "moved_minor": 0, "target_category_id": None} for row in result["closings"]]
 
 
 def filter_prices(connection: sqlite3.Connection, viewer: Viewer | None, result: dict) -> dict:

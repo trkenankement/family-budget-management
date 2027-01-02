@@ -52,6 +52,10 @@ Under Family and Accounts, set each member's recurring income. For a raise, ente
 
 These values are expectations; recorded salary is the actual income. A personal category is shared equally unless an administrator sets a member-specific amount; the remainder is shared among the other members.
 
+Admins manage groups and types in Settings. Groups organize categories. Types control behavior and ownership. Move categories before deactivating a definition. Labels and ownership apply across years. Rates apply to the selected year.
+
+For personal savings, create a personal investment or savings type and assign it in Annual Plan. Keep historical spending in its original category and create a new one if needed. Each member links their account to the savings category. Record an actual transfer to that account once. A linked goal reads its balance automatically. Planning an allocation leaves all balances unchanged.
+
 Annual closure freezes the plan. If you choose to transfer unspent funds into a savings account dated December 31, the source must have a tracked and sufficient balance both then and now. If no eligible source exists, close without transfer or choose another valid source. No budget amount is carried into the next year; recurring payments and instalments continue. A closed year can be reopened.
 
 ## Card statements and recurring payments

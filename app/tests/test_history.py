@@ -55,6 +55,32 @@ class ClosedYearTests(HistoryCase):
             connection.execute("UPDATE members SET created_at = '2025-06-01 10:00:00'")
         self.today = date(2026, 2, 1)
 
+    def test_plan_only_category_keeps_history(self) -> None:
+        with db.database() as connection:
+            category = self.category(connection)
+            plan.set_year_rate(connection, 2025, category, 123)
+            with self.assertRaises(ApiError) as error:
+                self.put(connection, "categories", category, behavior="income")
+            self.assertEqual(error.exception.status, 409)
+            self.assertTrue(self.delete(connection, "categories", category)["deactivated"])
+            self.assertEqual(plan.effective_rates(connection, 2025)[category], 123)
+
+    def test_personal_cents_and_closing_visibility(self) -> None:
+        with db.database() as connection:
+            goal = self.category(connection, "personal_goal")
+            connection.execute("UPDATE categories SET rate_bp = CASE WHEN id = ? THEN 10000 ELSE 0 END", (goal,))
+            self.entry(connection, self.member, self.add(connection, "accounts", name="Test", kind="nakit"),
+                       101, "2025-07-01", transaction_type="income", category_id=self.category(connection, "income", 1))
+            limits, fixed = plan.personal_limits(connection, "2026-02-01")
+            self.assertEqual(limits["2025-07"][str(goal)], 50)
+            self.assertEqual(fixed["2025-07"][str(self.member)][str(goal)], 51)
+            kind = self.add(connection, "category_types", name="Kişisel yatırım", behavior="investment_allocation", is_family=False)
+            self.put(connection, "categories", goal, category_type_id=kind)
+            viewer = mock.Mock(can_manage=True, is_admin=False)
+            closed = close_and_move(connection, 2025, {}, viewer)
+            self.assertIsNone(closed["reserves"][0]["saved_minor"])
+            self.assertIsNone(plan.reopen_year(connection, 2025, viewer)["reserves"][0]["saved_minor"])
+
     def test_member_with_only_an_income_is_kept_for_the_past(self) -> None:
         with db.database() as connection:
             close_and_move(connection, 2025, {}, None)

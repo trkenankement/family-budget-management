@@ -153,9 +153,10 @@ function renderGoalShare() {
   const names = rows.map((row) => row.category.name).join(", ");
   const total = (key) => rows.reduce((sum, row) => sum + row[key], 0);
   const monthly = rows.reduce((sum, row) => sum + (memberLimit(member.id, month, row.category.id) || 0), 0) / 100;
+  const saved = rows.filter((r) => !isSpending(r.category)).reduce((sum, r) => sum + r.spent, 0);
   const line = makeElement("p", "goal-share-line");
   line.append(makeElement("strong", "", formatMoneySigned(total("left"))), ` ${names} payınızdan kalan. `,
-    `Ayda ${formatMoney(monthly)} ayrılıyor; ocak ayından beri ${formatMoney(total("limit"))} birikti, ${formatMoney(total("spent"))} harcandı.`);
+    `Ayda ${formatMoney(monthly)} ayrılıyor; ocak ayından beri ${formatMoney(total("limit"))} birikti, ${formatMoney(total("spent") - saved)} harcandı, ${formatMoneySigned(saved)} net katkı yapıldı.`);
   const track = makeElement("div", "bar-track");
   const used = total("limit") > 0 ? Math.max(0, Math.min(100, total("spent") / total("limit") * 100)) : 0;
   track.setAttribute("role", "progressbar");
@@ -165,7 +166,7 @@ function renderGoalShare() {
   fill.style.width = `${used}%`;
   track.appendChild(fill);
   const needed = (settings.goals || []).filter((g) => g.active && g.member_id === member.id).reduce((sum, g) => sum + (g.monthly_needed_minor || 0), 0) / 100;
-  const note = !needed ? "Kendiniz için yaptığınız harcamayı İşlemler'den bu kategoriyle girin; payınızdan düşer."
+  const note = !needed ? "Harcama için kategori seçin. Birikim ve yatırım için bağlı üye hesabına transfer yapın."
     : needed > monthly + 0.005 ? `Tarihli kişisel hedefleriniz bu ay ${formatMoney(needed)} istiyor; aylık payınızdan ${formatMoney(needed - monthly)} fazla.`
       : `Tarihli kişisel hedefleriniz bu ay ${formatMoney(needed)} istiyor; aylık payınız yetiyor.`;
   byId("goal-share-body").replaceChildren(line, track, makeElement("p", "card-muted", note));

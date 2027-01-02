@@ -118,6 +118,7 @@ function renderReport() {
   byId("report-csv").href = `api/reports/${report.year}.csv`;
   byId("report-csv").hidden = false;
   const money = (minor) => formatMoney(minor / 100);
+  byId("report-allocation").textContent = `Toplam tahsis ${money(report.total_allocated_minor)} · Harcanabilir bütçe ${money(report.spendable_minor)} · Birikim ve yatırım ${money(report.reserved_minor)}`;
   byId("report-income").textContent = money(report.income_minor);
   byId("report-income-foot").textContent = changeText(report.income_minor, report.previous_income_minor, report.previous_has_records);
   byId("report-expense").textContent = money(report.expense_minor);
