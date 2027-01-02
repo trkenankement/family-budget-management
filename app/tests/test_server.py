@@ -975,6 +975,8 @@ class TransactionApiTests(unittest.TestCase):
                       "goals", "goal_entries", "plan_years", "year_rates", "admin_account", "roles", "member_limits", "kasa_expectations", "inflation_rates"):
             data["tables"].pop(table)
         for row in data["tables"]["transactions"]:
+            for field in ("card_unit", "card_minor", "card_rate_date", "card_settled_minor"):
+                row.pop(field)
             row.pop("outside_budget")
             row.pop("split_group"), row.pop("refund_of")
             row.pop("installment_group"), row.pop("installment_no"), row.pop("installment_count")

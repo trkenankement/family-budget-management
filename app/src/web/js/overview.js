@@ -22,6 +22,19 @@ function cardPaymentsDue(today) {
 let payingCard = null;
 const cardDebt = (card) => (card.track_balance ? Math.max(0, -card.balance_minor) : card.card.remaining_minor) / 100;
 
+function paymentCurrency() {
+  const part = payingCard.card.units?.find((p) => p.unit === byId("pay-unit").value);
+  const foreign = part && part.unit !== familyCurrency;
+  byId("pay-original").hidden = !foreign;
+  byId("pay-native").required = Boolean(foreign);
+  if (part) {
+    const due = part.remaining_minor || part.debt_minor;
+    byId("pay-native").value = formatSigned(due / 100);
+    byId("pay-card-amount").value = foreign ? "" : formatSigned(due / 100);
+  }
+}
+byId("pay-unit").addEventListener("change", paymentCurrency);
+
 function payCard(card, suggestedAmount = null) {
   if (!card.track_balance) {
     showToast("Kart borcu izlenmiyor; önce bakiyesini tanımlayın veya hesap transferi kullanın.");
@@ -45,6 +58,10 @@ function payCard(card, suggestedAmount = null) {
   const debt = cardDebt(card);
   byId("pay-card-title").textContent = `${card.name}: borcu ödedim`;
   byId("pay-card-amount").value = formatSigned(suggestedAmount ?? (statement || debt));
+  const units = (card.card.units || []).filter((p) => p.debt_minor > 0);
+  byId("pay-units").hidden = !units.length;
+  byId("pay-unit").replaceChildren(...units.map((p) => new Option(p.unit + " · " + formatSigned(p.debt_minor / 100), p.unit)));
+  paymentCurrency();
   byId("pay-card-date").value = currentDateValue();
   byId("pay-card-debt").textContent = statement && debt > statement ? `Son ekstreden kalan ${formatMoney(statement)}. Yeni harcamalarla toplam borç ${formatMoney(debt)}.` : `Kalan borç ${formatMoney(statement || debt)}.`;
   byId("pay-card-error").hidden = true;
@@ -68,7 +85,9 @@ async function submitCardPayment(event) {
   // Yalnız bugünkü görünen tutarları önceden denetle. Geçmiş/gelecek tarihte ve eşzamanlı
   // değişikliklerde sunucu gerçek tarihli defteri yeniden okur; işlem orada atomik doğrulanır.
   const day = byId("pay-card-date").value;
-  if (day === settings.today && amount > Math.max(0, -payingCard.balance_minor)) {
+  const unit = byId("pay-unit").value;
+  const foreign = unit && unit !== familyCurrency;
+  if (!foreign && day === settings.today && amount > Math.max(0, -payingCard.balance_minor)) {
     showProblem("pay-card-error", "Ödeme kalan kart borcunu aşamaz; fazla kredi yüklemek için hesap transferi kullanın.");
     return;
   }
@@ -82,6 +101,7 @@ async function submitCardPayment(event) {
   const release = holdButtons(submit);
   try {
     await sessionRequest("POST", "api/transactions", { title: `${payingCard.name} borç ödemesi`, transaction_type: "transfer", amount_minor: amount,
+      ...(foreign ? {card_unit: unit, card_minor: toMinor(byId("pay-native").value), card_rate_date: day} : {}),
       card_payment: true, transaction_date: byId("pay-card-date").value, member_id: payer.id, account_id: Number(byId("pay-card-source").value), target_account_id: payingCard.id });
     delete byId("pay-card-dialog").dataset.dirty;
     byId("pay-card-dialog").close();

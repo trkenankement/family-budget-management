@@ -187,6 +187,15 @@ function cardPanel(account) {
   history.append(makeElement("h3", "", "Dönem harcamaları"), periodChart(account, period));
   detail.append(history, periodBreakdown(account, period));
   panel.append(header, figures, detail);
+  if (card.units?.length) {
+    const currencies = makeElement("div", "card-figures");
+    for (const part of card.units) {
+      const money = (n) => new Intl.NumberFormat(NUM_LOCALE, {style: "currency", currency: part.unit}).format(n / 100);
+      currencies.append(cardFigure(part.unit, money(part.debt_minor),
+        inLanguage("Ekstre {0} · Ödenen {1} · Kalan {2}", money(part.statement_minor), money(part.paid_minor), money(part.remaining_minor))));
+    }
+    panel.appendChild(currencies);
+  }
   const plans = installmentPlans(account);
   if (plans) panel.appendChild(plans);
   return panel;

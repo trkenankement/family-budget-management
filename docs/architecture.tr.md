@@ -78,7 +78,9 @@ local-data/         yerel kayıtlar; depoya girmez
 
 `year_rates` (yıl, kategori, oran): bir kategorinin bir yıldaki oranı, o yıl ya da daha önceki bir yıl için en son girilen satırdır; satır yoksa `categories.rate_bp` kullanılır. Kapalı yılda her zamanki gibi `plan_rates` geçerlidir. `POST` ve `PUT /api/categories` gövdesinde `year` verilirse `rate_bp` o yıldan itibaren geçerli olur; yeni kategori önceki yıllarda pay almaz. Etkilenen her açık yılda toplam %100'ü aşamaz.
 
-## Uygulanan veri modeli (şema sürümü 49)
+## Uygulanan veri modeli (şema sürümü 50)
+
+Kart ekstresinde bankanın kaydettiği aile para birimi karşılığı ile ekstre para birimi, özgün tutar ve kur tarihi birlikte saklanır. Gösterilen kur iki tutarın oranıdır. Ödeme sırasında kaynak hesaptan gerçek tutar düşer, kartta ilgili birimin kayıtlı borcu ödenen pay oranında kapanır. Ödeme ve kur farkı yeni bütçe gideri yaratmaz. İleri taksitler limiti kullanır, vadesi gelmeden borca eklenmez. Eski kayıtlarda bu alanlar boş kalır.
 
 Yönetici Ayarlar’da kategori gruplarını ve türlerini sıralayabilir, yeniden adlandırabilir ve kullanılmayanları pasifleştirebilir. Yıllık Plan’da ikisi ayrı seçilir. Kişisel yatırım veya birikim için üyeye ait hesap bağlanır. Tahsis bakiyeyi değiştirmez. Yıl toplamı kişisel hedefleri içerir, harcanabilir tutar ve ayrılan pay ayrı gösterilir.
 
