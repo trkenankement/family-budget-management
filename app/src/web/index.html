@@ -438,7 +438,7 @@
       </section>
 
       <section class="page" id="page-plan">
-        <div class="toolbar"><h2 class="toolbar-title" id="plan-title">Yıllık plan</h2><div class="toolbar-actions"><label class="year-select">Yıl<select id="plan-year" class="form-select"></select></label><button type="button" class="btn" id="plan-year-delete" hidden>Yılı sil</button><button type="button" class="btn" id="plan-year-add"><span data-icon="plus" class="icon-start"></span>Yıl ekle</button><button type="button" class="btn" id="category-note"><span data-icon="plus" class="icon-start"></span>Kategori ekle</button></div></div>
+        <div class="toolbar"><h2 class="toolbar-title" id="plan-title">Yıllık plan</h2><div class="toolbar-actions"><label class="year-select">Yıl<select id="plan-year" class="form-select"></select></label><button type="button" class="btn" id="plan-year-delete" hidden>Yılı sil</button><button type="button" class="btn" id="plan-year-add"><span data-icon="plus" class="icon-start"></span>Yıl ekle</button><button type="button" class="btn" id="plan-definitions" hidden>Parametreler</button></div></div>
         <div id="plan-notice"></div>
         <div class="card stat-strip three">
           <div class="stat"><div class="stat-label">Beklenen yıllık gelir</div><div class="stat-value" id="annual-income">—</div><div class="stat-note">Kaynak: <span id="plan-source"></span></div></div>
@@ -526,6 +526,17 @@
             <button type="button" data-section="settings-auto-fx"><span>İnternetten piyasa verisi</span><strong id="privacy-market"></strong></button>
           </div>
         </section>
+        <h2 id="parameters-title" data-admin>Parametreler</h2>
+        <div id="category-parameters">
+          <section class="card">
+            <div class="card-header"><h3 class="card-title">Gelir kategorileri</h3><button type="button" class="btn btn-sm" id="income-category-add">Gelir kategorisi ekle</button></div>
+            <ul class="value-list" id="income-category-rows"></ul>
+          </section>
+          <section class="card">
+            <div class="card-header"><h3 class="card-title">Bütçe kategorileri</h3><button type="button" class="btn btn-sm" id="category-note">Kategori ekle</button></div>
+            <ul class="value-list" id="budget-category-rows"></ul>
+          </section>
+        </div>
         <section class="card" id="category-groups-card" data-admin hidden>
           <div class="card-header"><h2 class="card-title">Kategori grupları</h2><button type="button" class="btn btn-sm" id="category-group-add">Grup ekle</button></div>
           <ul class="value-list" id="category-group-rows"></ul>
@@ -807,7 +818,12 @@
       <div class="dialog-actions"><button type="button" class="btn" id="close-year-cancel">Vazgeç</button><span class="spacer"></span><button type="button" class="btn" id="close-year-skip">Aktarmadan kapat</button><button type="submit" class="btn btn-primary" id="close-year-save">Aktar ve kapat</button></div>
     </form>
   </dialog>
-  <dialog id="settings-dialog" class="app-dialog" aria-labelledby="settings-title">
+  <dialog id="parameter-dialog" class="app-dialog" aria-labelledby="delegated-title">
+      <h2 id="delegated-title">Parametreler</h2>
+      <div id="delegated-categories"></div>
+      <form method="dialog"><button class="btn">Kapat</button></form>
+    </dialog>
+    <dialog id="settings-dialog" class="app-dialog" aria-labelledby="settings-title">
     <form id="settings-form">
       <div class="dialog-heading"><h2 id="settings-title">Ekle</h2><button type="button" class="btn-close" id="settings-close" aria-label="Kapat"></button></div>
       <div class="dialog-body">
@@ -918,17 +934,21 @@
           </div>
         </div>
         <div data-kind="categories">
+          <div id="category-definition-fields">
           <div class="form-row">
             <label>Grup<select id="settings-group" name="group" required></select></label>
             <label>Tür<select id="settings-behavior" name="category_type_id" required></select></label>
           </div>
           <p class="field-help" id="settings-behavior-help" aria-live="polite"></p>
           <p class="field-help">Grup, tür ve sahiplik tüm yıllar için geçerlidir. Kapanmış yılın kayıtlı toplamları korunur.</p>
+          </div>
           <label id="settings-rate-field"><span id="settings-rate-label">Yıllık oran (%)</span><input id="settings-rate" name="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="Örn. 12 ya da 2,5" aria-describedby="settings-rate-note"></label>
           <p class="dialog-note" id="settings-rate-note"></p>
+          <div id="category-owner-fields">
           <label id="settings-family-field">Kimin harcaması<select id="settings-is-family" name="is_family"><option value="family">Aile (ortak)</option><option value="personal">Kişisel (üyelere eşit bölünür)</option></select></label>
           <p class="field-help" id="settings-family-help" aria-live="polite"></p>
           <label class="checkbox-label" id="settings-regular-field"><input type="checkbox" id="settings-is-regular"> Düzenli gelir (maaş gibi her ay beklenen)</label>
+          </div>
         </div>
         <div data-kind="category_groups">
           <label>Sıra<input id="settings-group-order" type="number" min="0" max="1000000" step="1"></label>

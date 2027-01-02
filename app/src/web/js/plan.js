@@ -86,49 +86,32 @@ function planGroupRow(name, items, targets, year) {
   addCell(row, "");
   const rate = items.reduce((sum, category) => sum + rateFor(category, year), 0);
   const annual = items.reduce((sum, category) => sum + (targets.get(category.id) || 0), 0) / 100;
-  const income = items.every((category) => category.behavior === "income");
-  addCell(row, income ? "" : `%${formatRate(rate)}`, "align-right");
-  addCell(row, income ? "" : formatMoney(annual), "align-right");
-  addCell(row, income ? "" : formatMoney(annual / 12), "align-right");
-  const actions = makeElement("td", "group-actions");
-  if (canManage()) {
-    const add = makeElement("button", "row-action group-add");
-    add.type = "button";
-    add.title = "Bu gruba kategori ekle";
-    add.setAttribute("aria-label", `${name} grubuna kategori ekle`);
-    add.appendChild(icon("plus"));
-    add.addEventListener("click", () => openSettingsDialog("categories", null, { group: name, behavior: income ? "income" : "expense" }));
-    actions.append(add);
-  }
-  row.appendChild(actions);
+  addCell(row, `%${formatRate(rate)}`, "align-right");
+  addCell(row, formatMoney(annual), "align-right");
+  addCell(row, formatMoney(annual / 12), "align-right");
+  addCell(row, "");
   return row;
 }
 
 function planRow(category, targets, year) {
   const row = document.createElement("tr");
   if (!category.active) row.classList.add("inactive-row");
-  const income = category.behavior === "income";
   const nameCell = addCell(row, "");
   nameCell.appendChild(makeElement("span", "plan-category", category.name));
   if (!category.active) nameCell.appendChild(makeElement("span", "status-tag", "Pasif"));
-  if (income && category.is_regular) nameCell.appendChild(makeElement("span", "kind-tag", "Düzenli"));
-  addCell(row, income ? categoryTypeName(category) : category.behavior === "personal_goal" ? category.type : `${category.type}, ${category.is_family ? "aile" : "kişisel"}`, "type-label");
-  if (income) {
-    ["—", "—", "—"].forEach((text) => addCell(row, text, "align-right"));
-  } else {
-    const rate = rateFor(category, year);
-    const annual = targets.get(category.id) / 100;
-    const rateCell = addCell(row, `%${formatRate(rate)}`, "align-right");
-    const before = rateFor(category, year - 1);
-    if (planYears().includes(year - 1) && before !== rate) rateCell.appendChild(makeElement("small", "price-meta", `${year - 1}: %${formatRate(before)}`));
-    addCell(row, formatMoney(annual), "align-right");
-    const monthly = addCell(row, formatMoney(annual / 12), "align-right");
-    const month = (settings.today || currentDateValue()).slice(0, 7);
-    if (!category.is_family && members.some((member) => member.active && fixedLimit(member.id, month, category.id) !== undefined)) monthly.appendChild(makeElement("small", "price-meta", "sabit sınırı olan üye var"));
-    else if (!category.is_family && activePeople() > 1 && annual) monthly.appendChild(makeElement("small", "price-meta", `kişi başına ${formatMoney(annual / 12 / activePeople())}`));
-  }
+  addCell(row, category.behavior === "personal_goal" ? category.type : `${category.type}, ${category.is_family ? "aile" : "kişisel"}`, "type-label");
+  const rate = rateFor(category, year);
+  const annual = targets.get(category.id) / 100;
+  const rateCell = addCell(row, `%${formatRate(rate)}`, "align-right");
+  const before = rateFor(category, year - 1);
+  if (planYears().includes(year - 1) && before !== rate) rateCell.appendChild(makeElement("small", "price-meta", `${year - 1}: %${formatRate(before)}`));
+  addCell(row, formatMoney(annual), "align-right");
+  const monthly = addCell(row, formatMoney(annual / 12), "align-right");
+  const month = (settings.today || currentDateValue()).slice(0, 7);
+  if (!category.is_family && members.some((member) => member.active && fixedLimit(member.id, month, category.id) !== undefined)) monthly.appendChild(makeElement("small", "price-meta", "sabit sınırı olan üye var"));
+  else if (!category.is_family && activePeople() > 1 && annual) monthly.appendChild(makeElement("small", "price-meta", `kişi başına ${formatMoney(annual / 12 / activePeople())}`));
   const actions = addCell(row, "");
-  if (canManage()) actions.appendChild(actionButton("Düzenle", `${category.name} kategorisini düzenle`, () => openSettingsDialog("categories", category)));
+  if (canManage() && !yearClosed(year)) actions.appendChild(actionButton("Düzenle", `${category.name} kategorisini düzenle`, () => openSettingsDialog("categories", category, { rateOnly: true })));
   return row;
 }
 
@@ -139,10 +122,8 @@ function renderPlan() {
   renderPlanStats(year, annualBase, total);
   const spending = categories.reduce((sum, c) => sum + (isSpending(c) ? targets.get(c.id) : 0), 0);
   byId("plan-allocation").textContent = `Toplam tahsis ${formatMoney(total / 100)} · Harcanabilir bütçe ${formatMoney(spending / 100)} · Birikim ve yatırım ${formatMoney((total - spending) / 100)}`;
-  const incomes = settings.categories.filter((category) => category.behavior === "income");
+  byId("plan-definitions").hidden = !canManage() || isAdmin();
   const rows = planGroups().map((name) => [name, categories.filter((category) => category.group === name)]).filter(([, items]) => items.length);
-  // Gelir türleri de aynı yerden yönetilir; oranları yoktur.
-  [...new Set(incomes.map((category) => category.group_name))].forEach((name) => rows.push([name, incomes.filter((category) => category.group_name === name)]));
   byId("plan-categories").replaceChildren(...rows.flatMap(([name, items]) => [
     planGroupRow(name, items, targets, year), ...items.map((category) => planRow(category, targets, year))]));
 }
@@ -301,7 +282,10 @@ byId("plan-year").addEventListener("change", (event) => {
 });
 byId("plan-year-add").addEventListener("click", () => openYearDialog());
 byId("plan-year-delete").addEventListener("click", deleteYear);
-byId("category-note").addEventListener("click", () => openSettingsDialog("categories"));
+byId("plan-definitions").addEventListener("click", () => {
+  if (!canManage() || isAdmin()) return;
+  openDialogBox("parameter-dialog");
+});
 byId("year-new").addEventListener("change", fillYearRates);
 byId("year-form").addEventListener("input", (event) => { if (event.target.classList.contains("rate-input")) updateYearTotals(); });
 byId("year-form").addEventListener("submit", submitYear);
