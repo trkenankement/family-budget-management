@@ -23,7 +23,9 @@ The application runs a single Python HTTP server and a browser interface. Produc
 | Home Assistant | `/data` | Ingress |
 | Source | `local-data/` | Local computer by default |
 
-## Data model (schema 47)
+## Data model (schema 49)
+
+Admins can order, rename and retire unused category groups and types in Settings. Annual Plan assigns categories to both. Personal savings and investments use member-owned accounts. Only transfers move money. Annual totals include personal goals and distinguish spending from reserves.
 
 | Tables | Responsibility |
 |---|---|

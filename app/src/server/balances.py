@@ -195,7 +195,7 @@ def kasa_summary(connection: sqlite3.Connection, today: str) -> list[dict[str, o
     Kasa hesapları arasındaki transfer ve ileri tarihli kayıtlar sayılmaz. Üye bilinmiyorsa anahtar "0"dır."""
     accounts = {row["id"]: dict(row) for row in connection.execute("SELECT * FROM accounts")}
     kasa = [account for account in accounts.values() if account["is_kasa"]]
-    boxes = {account["id"] for account in accounts.values() if account["saving_category_id"] and not account["is_kasa"]}
+    boxes = {account["id"] for account in accounts.values() if account["saving_category_id"] and not account["is_kasa"] and account["owner_member_id"] is None}
     if not kasa and not boxes:
         return []
     ids = [account["id"] for account in kasa]
@@ -229,7 +229,7 @@ def kasa_summary(connection: sqlite3.Connection, today: str) -> list[dict[str, o
         elif row["transaction_type"] == "transfer" and (source in ids) != (target in ids):
             if target in ids:
                 # Birikimden kasaya dönen para bir üyenin katkısı değildir.
-                if accounts.get(source, {}).get("saving_category_id"):
+                if source in boxes:
                     entry["from_savings_minor"] += amount
                     continue
                 owner = accounts.get(source, {}).get("owner_member_id")
@@ -238,7 +238,7 @@ def kasa_summary(connection: sqlite3.Connection, today: str) -> list[dict[str, o
             other = accounts.get(target, {})
             if other.get("kind") == "kredi_karti":
                 entry["card_paid_minor"] += amount
-            elif other.get("saving_category_id"):
+            elif target in boxes:
                 add(entry["saved"], str(other["saving_category_id"]), amount)
             elif other.get("owner_member_id"):
                 add(entry["withdrawals"], str(other["owner_member_id"]), amount)
@@ -296,7 +296,7 @@ def investment_flow(connection: sqlite3.Connection, today: str) -> list[dict[str
     bekleyen para. Bekleyen, bakiyesi izlenen kutu hesaplarının toplamıdır; satıştan dönen para da oradadır."""
     boxes = [dict(row) for row in connection.execute(
         "SELECT a.* FROM accounts a JOIN categories c ON c.id = a.saving_category_id"
-        " WHERE c.behavior = 'investment_allocation' AND a.track_balance = 1")]
+        " WHERE c.behavior = 'investment_allocation' AND c.is_family = 1 AND a.track_balance = 1")]
     if not boxes:
         return []
     since = {box["id"]: box["opening_date"] or "0000-00-00" for box in boxes}

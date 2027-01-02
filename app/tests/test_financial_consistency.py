@@ -8,6 +8,42 @@ import plan
 
 
 class AllocationTests(DirectCase):
+    def test_legacy_closing_shows_inclusive_summary_without_rewriting_snapshot(self):
+        with db.database() as c:
+            member = self.add(c, "members", name="Elif")
+            account = self.add(c, "accounts", name="Banka", kind="banka")
+            c.execute("UPDATE categories SET rate_bp=CASE WHEN behavior='personal_goal' THEN 10000 ELSE 0 END")
+            for kind, behavior, amount in (("income", "income", 101), ("expense", "personal_goal", 40)):
+                category = c.execute("SELECT id FROM categories WHERE behavior=?", (behavior,)).fetchone()[0]
+                self.add(c, "transactions", title="Test", transaction_type=kind, member_id=member, account_id=account,
+                         category_id=category, transaction_date="2025-03-01", amount_minor=amount)
+            plan.close_year(c, 2025)
+            c.execute("UPDATE year_closings SET reserved_minor=NULL, allocated_minor=0, spent_minor=0, leftover_minor=0")
+            result = plan.year_summary(c, 2025)
+            self.assertTrue(result["legacy_closing"])
+            self.assertEqual([result[k] for k in ("spendable_minor", "actual_spent_minor", "spendable_left_minor")], [101, 40, 61])
+            self.assertEqual(tuple(c.execute("SELECT allocated_minor,spent_minor,leftover_minor FROM year_closings").fetchone()), (0, 0, 0))
+
+    def test_personal_reserve_splits_odd_cent_once_and_freezes(self):
+        with db.database() as c:
+            for name in ("Elif", "Mert", "Deniz"):
+                self.add(c, "members", name=name)
+            kind = self.add(c, "category_types", name="Kişisel kasa", behavior="reserve", is_family=False)
+            c.execute("UPDATE categories SET rate_bp=0")
+            group = self.add(c, "category_groups", name="Fonlar")
+            category = self.add(c, "categories", name="Fon", category_type_id=kind, category_group_id=group, rate_bp=10000)
+            account = self.add(c, "accounts", name="Banka", kind="banka")
+            income = c.execute("SELECT id FROM categories WHERE is_regular=1").fetchone()[0]
+            self.add(c, "transactions", title="Gelir", transaction_type="income", member_id=1, account_id=account,
+                     category_id=income, transaction_date="2025-01-01", amount_minor=101)
+            def shares():
+                split = plan.personal_limits(c, "2026-01-01")[1]["2025-01"]
+                return [split[str(i)][str(category)] for i in (1, 2, 3)]
+            self.assertEqual(shares(), [34, 34, 33])
+            plan.close_year(c, 2025)
+            self.add(c, "members", name="Ada")
+            self.assertEqual(shares(), [34, 34, 33])
+
     def test_one_cent_is_not_allocated_twice(self):
         with db.database() as c:
             member = self.add(c, "members", name="Elif", monthly_income_minor=0)
@@ -33,6 +69,8 @@ class AllocationTests(DirectCase):
             self.assertEqual(closed["categories"], summary["categories"])
             c.execute("UPDATE categories SET sort_order = -3 WHERE id = ?", (expense,))
             self.assertEqual(sum(r["planned_minor"] for r in plan.year_report(c, 2025)["categories"]), 0)
+            self.assertEqual(plan.year_summary(c, 2025)["reserved_minor"], 1)
+            self.assertEqual(plan.year_summary(c, 2025)["total_allocated_minor"], 1)
             self.assertEqual(plan.personal_limits(c, "2026-12-15")[0]["2025-01"][str(expense)], 0)
             # Önceki sürümde kaydedilen toplam farklıysa rapor onu korumalı.
             c.execute("UPDATE categories SET sort_order = -4 WHERE id = ?", (reserve,))

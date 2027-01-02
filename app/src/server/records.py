@@ -377,17 +377,24 @@ def validate_account(connection: sqlite3.Connection, payload: object, current: s
             "SELECT (SELECT COUNT(*) FROM assets WHERE account_id = :id) + (SELECT COUNT(*) FROM goals WHERE account_id = :id)",
             {"id": current["id"]}).fetchone()[0]:
         raise ApiError(409, "Bu hesaba yatırım varlığı ya da hedef bağlı; kredi kartına çevrilemez")
-    # Birikim kutusu yalnız aile hesaplarında tutulur: sahibi olmayan ve kredi kartı olmayan hesap.
     saving = payload.get("saving_category_id", current["saving_category_id"] if current else None)
-    if owner is not None or kind == "kredi_karti":
-        saving = None
-    elif saving is not None:
+    if saving is not None:
         clean_int(saving, "Birikim kutusu", 1, 2**62)
-        box = connection.execute("SELECT behavior FROM categories WHERE id = ?", (saving,)).fetchone()
-        if box is None or box["behavior"] not in SAVING_BEHAVIORS:
-            raise ApiError(400, "Birikim kutusu yalnız sağlık / acil durum ya da yatırım kategorisi olabilir")
+        box = connection.execute("SELECT * FROM categories WHERE id = ?", (saving,)).fetchone()
+        if not box or box["behavior"] not in SAVING_BEHAVIORS or kind == "kredi_karti":
+            raise ApiError(400, "Birikim veya yatırım kategorisi ve kart olmayan bir hesap seçin")
+        if bool(box["is_family"]) != (owner is None):
+            raise ApiError(400, "Kişisel birikim için üye hesabı, aile birikimi için ortak hesap seçin")
+        if not box["active"] and (not current or saving != current["saving_category_id"]):
+            raise ApiError(400, "Birikim kategorisi pasif")
+    if current and (saving != current["saving_category_id"] or (saving and owner != current["owner_member_id"])):
+        if connection.execute("SELECT 1 FROM transactions WHERE transaction_type = 'transfer'"
+                              " AND (account_id = :id OR target_account_id = :id)", {"id": current["id"]}).fetchone():
+            raise ApiError(409, "Geçmiş aktarımları korumak için yeni bir birikim hesabı açın")
     # Yeni ortak hesap kendiliğinden aile kasası sayılır.
     kasa = payload.get("is_kasa", bool(current["is_kasa"]) if current else kind == "ortak")
+    if saving and kasa and owner is not None:
+        raise ApiError(400, "Kişisel birikim hesabı aile kasası olamaz")
     if not isinstance(kasa, bool):
         raise ApiError(400, "is_kasa alanı true/false olmalıdır")
     track = payload.get("track_balance", bool(current["track_balance"]) if current else False)
@@ -481,14 +488,103 @@ def keep_closed_kind(connection: sqlite3.Connection, current: sqlite3.Row, behav
         raise ApiError(409, f"Bu kategori kapatılan {closed} yılında kullanıldı; türü değiştirilemez. Yeni bir kategori ekleyip bunu pasifleştirin")
 
 
+def validate_category_group(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
+    payload = require_object(payload)
+    active = clean_active(payload, current["active"] if current else 1)
+    if current and not active and connection.execute(
+            "SELECT 1 FROM categories WHERE category_group_id = ?", (current["id"],)).fetchone():
+        raise ApiError(409, "Önce bu gruptaki kategorileri taşıyın")
+    order = payload.get("sort_order", current["sort_order"] if current else None)
+    if order is None:
+        order = min(1_000_000, connection.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM category_groups").fetchone()[0])
+    return {
+        "name": clean_new_name(connection, "category_groups", payload.get("name", current["name"] if current else None), "Grup", current),
+        "active": active,
+        "sort_order": clean_int(order, "Sıra", 0, 1_000_000),
+    }
+
+
+def resolve_group(connection: sqlite3.Connection, payload: dict, current: sqlite3.Row | None) -> dict[str, object]:
+    if "category_group_id" in payload:
+        key = clean_int(payload["category_group_id"], "Grup", 1, 2**52 - 1)
+        group = connection.execute("SELECT * FROM category_groups WHERE id = ?", (key,)).fetchone()
+        if not group or payload.get("group_name", group["name"]) != group["name"]:
+            raise ApiError(400, "Kategori grubu bulunamadı veya adı değişti")
+    else:
+        # Older clients sent a free-form name. Only admins may create a missing group.
+        name = clean_name(payload.get("group_name", current["group_name"] if current else None), "Grup")
+        group = connection.execute("SELECT * FROM category_groups WHERE name = ?", (name,)).fetchone()
+        if not group:
+            if "category_type_id" in payload:
+                raise ApiError(400, "Önce Ayarlar’dan bir kategori grubu oluşturun")
+            values = validate_category_group(connection, {"name": name}, None)
+            key = connection.execute("INSERT INTO category_groups(name,sort_order) VALUES (:name,:sort_order)", values).lastrowid
+            return {"category_group_id": key, "group_name": name, "_new_group": True}
+    if not group["active"]:
+        raise ApiError(400, "Kategori grubu pasif")
+    return {"category_group_id": group["id"], "group_name": group["name"]}
+
+
+def validate_category_type(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
+    """A household label is editable; the financial behavior of an in-use type is not."""
+    payload = require_object(payload)
+    behavior = payload.get("behavior", current["behavior"] if current else None)
+    if not isinstance(behavior, str) or behavior not in CATEGORY_BEHAVIORS:
+        raise ApiError(400, "Kategori türünün hesaplama davranışı geçersiz")
+    family = payload.get("is_family", current["is_family"] if current else behavior in SAVING_BEHAVIORS)
+    if "is_family" in payload and not isinstance(family, bool):
+        raise ApiError(400, "Tür sahipliği true/false olmalıdır")
+    active = clean_active(payload, current["active"] if current else 1)
+    if current and (behavior != current["behavior"] or family != current["is_family"] or not active) and connection.execute(
+            "SELECT 1 FROM categories WHERE category_type_id = ?", (current["id"],)).fetchone():
+        raise ApiError(409, "Kullanılan türün davranışı veya sahipliği değiştirilemez ve tür pasifleştirilemez")
+    if behavior in ("income", "personal_goal") and family:
+        raise ApiError(400, "Gelir ve kişisel hedef üye bazında izlenir")
+    if family is None and behavior not in ("expense", "donation"):
+        family = behavior in SAVING_BEHAVIORS
+    order = payload.get("sort_order", current["sort_order"] if current else None)
+    if order is None:
+        order = min(1_000_000, connection.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM category_types").fetchone()[0])
+    return {
+        "name": clean_new_name(connection, "category_types", payload.get("name", current["name"] if current else None), "Tür adı", current),
+        "behavior": behavior,
+        "is_family": family,
+        "active": active,
+        "sort_order": clean_int(order, "Sıra", 0, 1_000_000),
+    }
+
+
+def resolve_category_type(connection: sqlite3.Connection, payload: dict, current: sqlite3.Row | None) -> tuple[int, str]:
+    """New clients choose a definition. Legacy behavior-only clients retain compatible types."""
+    if "category_type_id" in payload:
+        type_id = clean_int(payload["category_type_id"], "Kategori türü", 1, 2**52 - 1)
+        row = connection.execute("SELECT * FROM category_types WHERE id = ?", (type_id,)).fetchone()
+        if row is None or (not row["active"] and (current is None or current["category_type_id"] != type_id)):
+            raise ApiError(400, "Kategori türü bulunamadı ya da pasif")
+        if "behavior" in payload and payload["behavior"] != row["behavior"]:
+            raise ApiError(400, "Tür ve hesaplama davranışı uyuşmuyor")
+        return row["id"], row["behavior"]
+    behavior = payload.get("behavior", current["behavior"] if current else "expense")
+    if not isinstance(behavior, str) or behavior not in CATEGORY_BEHAVIORS:
+        raise ApiError(400, "Kategori davranışı geçersiz")
+    if current is not None and current["behavior"] == behavior and current["category_type_id"] is not None:
+        return current["category_type_id"], behavior
+    family = behavior in SAVING_BEHAVIORS or (behavior in ("expense", "donation") and
+                                            bool(payload.get("is_family", current["is_family"] if current else False)))
+    row = connection.execute("SELECT id FROM category_types WHERE behavior = ? AND active = 1"
+                             " AND (is_family IS NULL OR is_family = ?) ORDER BY is_family IS NOT NULL, sort_order, id LIMIT 1",
+                             (behavior, family)).fetchone()
+    if row is None:
+        raise ApiError(400, "Bu davranış için önce Ayarlar'dan etkin bir kategori türü tanımlayın")
+    return row["id"], behavior
+
+
 def validate_category(connection: sqlite3.Connection, payload: object, current: sqlite3.Row | None) -> dict[str, object]:
     payload = require_object(payload)
     name = clean_new_name(connection, "categories", payload.get("name", current["name"] if current else None), "Ad", current)
     if turkish_fold(name) == "transfer":
         raise ApiError(400, "\"Transfer\" adı ayrılmıştır")
-    behavior = payload.get("behavior", current["behavior"] if current else "expense")
-    if behavior not in CATEGORY_BEHAVIORS:
-        raise ApiError(400, "Kategori davranışı geçersiz")
+    type_id, behavior = resolve_category_type(connection, payload, current)
     if current is not None:
         keep_closed_kind(connection, current, behavior, payload.get("is_regular", bool(current["is_regular"])))
     rate = clean_int(payload.get("rate_bp", current["rate_bp"] if current else 0), "Oran", 0, 10000)
@@ -503,6 +599,9 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
     if behavior == "income":
         rate = 0
         if current is not None:
+            if connection.execute("SELECT 1 FROM year_rates WHERE category_id = ? AND rate_bp > 0",
+                                  (current["id"],)).fetchone():
+                raise ApiError(409, "Yıllık plan payı olan kategori gelire çevrilemez. Yeni bir gelir kategorisi ekleyin")
             connection.execute("DELETE FROM year_rates WHERE category_id = ?", (current["id"],))
     elif year is not None:
         previous = effective_rates(connection, year)[current["id"]] if current else 0
@@ -511,8 +610,6 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
                 raise ApiError(409, f"{year} yılı kapatıldı; oranını değiştirmek için önce yılı yeniden açın")
             year_rate = (year, rate)
         rate = current["rate_bp"] if current else 0
-    if behavior not in SAVING_BEHAVIORS and current is not None:
-        connection.execute("UPDATE accounts SET saving_category_id = NULL WHERE saving_category_id = ?", (current["id"],))
     if behavior == "income" and current is not None:
         # Gelire çevrilen kategori senaryolarda yer almaz.
         connection.execute("DELETE FROM scenario_rules WHERE category_id = ?", (current["id"],))
@@ -523,8 +620,18 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
     family = payload.get("is_family", bool(current["is_family"]) if current else False)
     if family not in (True, False):
         raise ApiError(400, "is_family alanı true/false olmalıdır")
-    # Sağlık ve yatırım payı ailenindir, kişisel hedef kişinindir; harcama ve bağışta kullanıcı seçer.
-    family = behavior in SAVING_BEHAVIORS or (bool(family) and behavior in ("expense", "donation"))
+    policy = connection.execute("SELECT is_family FROM category_types WHERE id = ?", (type_id,)).fetchone()[0]
+    if policy is not None:
+        if "category_type_id" in payload and "is_family" in payload and family != policy:
+            raise ApiError(400, "Kategori ve tür sahipliği uyuşmuyor")
+        family = policy
+    if current and (family != current["is_family"] or behavior != current["behavior"]):
+        if connection.execute("SELECT 1 FROM accounts WHERE saving_category_id = ?", (current["id"],)).fetchone():
+            raise ApiError(409, "Bağlı birikim hesabı var. Yeni kategori oluşturun")
+        if behavior != current["behavior"] and {behavior, current["behavior"]} != {"expense", "donation"} and connection.execute(
+                "SELECT 1 FROM transactions WHERE category_id = :id UNION ALL SELECT 1 FROM recurring WHERE category_id = :id",
+                {"id": current["id"]}).fetchone():
+            raise ApiError(409, "İşlem geçmişi olan kategori için yeni türle ayrı bir kategori oluşturun")
     regular = payload.get("is_regular", bool(current["is_regular"]) if current else False)
     if regular not in (True, False):
         raise ApiError(400, "is_regular alanı true/false olmalıdır")
@@ -537,8 +644,9 @@ def validate_category(connection: sqlite3.Connection, payload: object, current: 
         "is_family": int(family),
         "is_regular": int(bool(regular) and behavior == "income"),
         "name": name,
-        "group_name": clean_name(payload.get("group_name", current["group_name"] if current else None), "Grup"),
+        **resolve_group(connection, payload, current),
         "behavior": behavior,
+        "category_type_id": type_id,
         "rate_bp": rate,
         "sort_order": sort_order,
         "active": active,

@@ -6,6 +6,8 @@ const SETTINGS_TITLES = {
   members: ["Üye ekle", "Üyeyi düzenle"],
   accounts: ["Hesap ekle", "Hesabı düzenle"],
   categories: ["Kategori ekle", "Kategoriyi düzenle"],
+  category_groups: ["Grup ekle", "Grubu düzenle"],
+  category_types: ["Tür ekle", "Türü düzenle"],
   recurring: ["Tekrar eden işlem", "Tekrar eden işlemi düzenle"],
   goals: ["Hedef ekle", "Hedefi düzenle"],
   roles: ["Rol ekle", "Rolü düzenle"]
@@ -118,7 +120,7 @@ function openSettingsDialog(kind, row, defaults = {}) {
     byId("settings-is-kasa").checked = row ? Boolean(row.is_kasa) : byId("settings-kind").value === "ortak";
     owner.value = row && row.owner_member_id ? String(row.owner_member_id) : canManage() && !(viewerId() && !row && defaults.kind === "kredi_karti") ? "" : String(viewerId());
     const saving = byId("settings-saving");
-    saving.replaceChildren(new Option("Yok", ""), ...savingCategories().map((c) => new Option(c.name, String(c.id))));
+    saving.replaceChildren(new Option("Yok", ""), ...categories.filter((c) => SAVING_BEHAVIORS.includes(c.behavior) && (c.active || c.id === row?.saving_category_id)).map((c) => new Option(c.name, String(c.id))));
     saving.value = String((row ? row.saving_category_id : defaults.saving) || "");
     byId("settings-payment-day").value = row && row.payment_day ? String(row.payment_day) : "";
     byId("settings-statement-day").value = row && row.statement_day ? String(row.statement_day) : "";
@@ -175,11 +177,27 @@ function openSettingsDialog(kind, row, defaults = {}) {
     byId("settings-goal-target").setCustomValidity("");
     byId("settings-goal-date").value = row && row.target_date ? row.target_date : "";
   }
+  if (["category_groups", "category_types"].includes(kind) && row?.used) {
+    remove.hidden = true;
+    byId("settings-active-field").hidden = true;
+  }
+  if (kind === "category_groups") byId("settings-group-order").value = row?.sort_order ?? "";
+  if (kind === "category_types") {
+    byId("settings-type-owner").value = row && row.is_family == null ? "category" : row?.is_family ? "family" : "personal";
+    byId("settings-type-behavior").value = row ? row.behavior : "expense";
+    byId("settings-type-behavior").disabled = Boolean(row?.used);
+    byId("settings-type-order").value = row ? String(row.sort_order) : "";
+    describeType();
+  }
   if (kind === "categories") {
-    const groups = [...new Set(settings.categories.map((c) => c.group_name))];
-    byId("settings-groups").replaceChildren(...groups.map((g) => new Option(g)));
-    byId("settings-group").value = row ? row.group_name : defaults.group || "";
-    byId("settings-behavior").value = row ? row.behavior : defaults.behavior || "expense";
+    const groups = (settings.category_groups || []).filter((g) => g.active);
+    byId("settings-group").replaceChildren(...groups.map((g) => new Option(g.name, String(g.id))));
+    byId("settings-group").value = String(row?.category_group_id || groups.find((g) => g.name === defaults.group)?.id || groups[0]?.id || "");
+    const typeSelect = byId("settings-behavior");
+    const options = categoryTypes().filter((type) => type.active || type.id === row?.category_type_id);
+    typeSelect.replaceChildren(...options.map((type) => new Option(type.name + (type.is_family == null || type.behavior === "income" ? "" : type.is_family ? " (aile)" : " (kişisel)") + (type.active ? "" : " (pasif)"), String(type.id))));
+    const selected = categoryType(row?.category_type_id) || options.find((type) => type.behavior === (row?.behavior || defaults.behavior || "expense"));
+    typeSelect.value = selected ? String(selected.id) : (options[0] ? String(options[0].id) : "");
     const year = planYear();
     const current = categories.find((c) => row && c.id === row.id);
     byId("settings-rate").value = current ? formatRate(yearClosed(year) ? rateFor(current, year) : yearRate(current, year)) : "0";
@@ -256,8 +274,8 @@ const OWNER_HELP = {
 const BEHAVIOR_HELP = {
   expense: "Gelirin bir oranı bu kaleme aylık bütçe olur; girdiğiniz harcamalar bu bütçeden düşer.",
   donation: "Harcama gibi bütçeden düşer; bağış ve zekât ayrı görünür.",
-  reserve: "Sağlık ve acil durum için kenara ayrılan aile payı. Aile Kasası'nda birikir, harcama sayılmaz.",
-  investment_allocation: "Yatırıma ayrılan aile payı. Aile Kasası'nda birikir; nereye yatırıldığını Yatırımlar sayfasında işlersiniz.",
+  reserve: "Harcanabilir bütçeden ayrılır. Katkı için bağlı hesaba transfer girin.",
+  investment_allocation: "Yatırım payı harcanabilir bütçeden ayrılır. Kişisel yatırım için üyeye ait hesap bağlayın.",
   personal_goal: "Kişinin kendisi için yaptığı harcama (kurs, hobi, alışveriş). Pay üyelere eşit bölünür ve yıl içinde birikir.",
   income: "Gelir girerken seçilen tür (maaş, kira geliri). Oranı yoktur."
 };
@@ -303,20 +321,56 @@ function toggleInterestFields() {
 function togglePaymentDay() {
   byId("settings-card-fields").hidden = byId("settings-kind").value !== "kredi_karti";
   byId("settings-kasa-field").hidden = !canManage() || ["kredi_karti", "yatirim"].includes(byId("settings-kind").value);
-  byId("settings-saving-field").hidden = !canManage() || byId("settings-kind").value === "kredi_karti" || Boolean(byId("settings-owner").value);
+  const saving = byId("settings-saving");
+  const personal = Boolean(byId("settings-owner").value);
+  byId("settings-saving-field").hidden = byId("settings-kind").value === "kredi_karti" || (!canManage() && !personal);
+  for (const option of saving.options) {
+    const box = categories.find((c) => c.id === Number(option.value));
+    option.hidden = option.disabled = Boolean(box && Boolean(box.is_family) === personal);
+    if (option.disabled && option.selected) saving.value = "";
+  }
   describeAccountKind();
   toggleInterestFields();
 }
 
+function describeType() {
+  const owner = byId("settings-type-owner");
+  const personal = ["income", "personal_goal"].includes(byId("settings-type-behavior").value);
+  if (personal) owner.value = "personal";
+  if (owner.value === "category" && !["expense", "donation"].includes(byId("settings-type-behavior").value)) owner.value = "family";
+  owner.disabled = personal || byId("settings-type-behavior").disabled;
+  byId("settings-type-help").textContent = BEHAVIOR_HELP[byId("settings-type-behavior").value] || "";
+}
+
+function renderCategoryTypes() {
+  for (const [key, items] of [["group", settings.category_groups || []], ["type", categoryTypes()]]) {
+    byId("category-" + key + "s-card").hidden = !isAdmin();
+    const rows = byId("category-" + key + "-rows");
+    rows.replaceChildren(...(isAdmin() ? items : []).map((item) => {
+      const row = document.createElement("li");
+      const name = document.createElement("div");
+      const detail = item.behavior ? " · " + BEHAVIOR_LABELS[item.behavior] + " · " +
+        (item.is_family == null ? "Kategoriye göre" : item.is_family ? "Aile" : "Kişisel") : "";
+      name.append(makeElement("strong", "", item.name), makeElement("small", "card-muted", " · " + item.sort_order + detail + (item.active ? "" : " · Pasif")));
+      row.append(name, actionButton("Düzenle", item.name + " düzenle", () => openSettingsDialog("category_" + key + "s", item)));
+      return row;
+    }));
+  }
+}
+byId("category-group-add").addEventListener("click", () => openSettingsDialog("category_groups", null));
+byId("category-type-add").addEventListener("click", () => openSettingsDialog("category_types", null));
+byId("settings-type-behavior").addEventListener("change", describeType);
+
 function toggleRate() {
-  const income = byId("settings-behavior").value === "income";
+  const behavior = categoryType(byId("settings-behavior").value)?.behavior;
+  const income = behavior === "income";
   byId("settings-rate-field").hidden = income;
   byId("settings-rate-note").hidden = income;
   if (income) byId("settings-rate").value = "0";
-  byId("settings-family-field").hidden = !["expense", "donation"].includes(byId("settings-behavior").value);
+  byId("settings-family-field").hidden = categoryType(byId("settings-behavior").value)?.is_family != null || !["expense", "donation"].includes(behavior);
   byId("settings-family-help").textContent = byId("settings-family-field").hidden ? "" : FAMILY_HELP[byId("settings-is-family").value];
   byId("settings-regular-field").hidden = !income;
-  byId("settings-behavior-help").textContent = BEHAVIOR_HELP[byId("settings-behavior").value] || "";
+  byId("settings-behavior-help").textContent = BEHAVIOR_HELP[behavior] || "";
 }
 
 // ---- Yönetici: katılma istekleri, PIN sıfırlama, yönetici şifresi ----
@@ -454,13 +508,6 @@ function balanceWarning(id) {
       : `“${account.name}” hesabında ${formatMoneySigned(account.balance_minor / 100)} görünüyor. Pasifleştirilirse bu tutar toplamlardan çıkar.`,
     rules.length ? `Bu hesaba bağlı ${rules.length} tekrar eden kayıt var (${rules.slice(0, 3).map((rule) => rule.title).join(", ")}); İşlemler sayfasında hesaplarını değiştirene kadar kaydedilemezler.` : ""
   ].filter(Boolean).join(" ");
-}
-
-// Geçmiş aktarmalar hesabın bugünkü birikimine göre sayılır.
-function savingWarning(id, body) {
-  const before = settings.accounts.find((row) => row.id === id)?.saving_category_id || null;
-  return before && body.saving_category_id !== undefined && (body.saving_category_id || null) !== before
-    ? "Hesabın bağlı olduğu birikim değişiyor; geçmiş aylarda bu hesaba ayrılan para da yeni seçime göre sayılır." : "";
 }
 
 // Geçen yıl kaldırılan kategori geri açılınca, kapatılmamış yılın planında da yeniden yer alır.
@@ -644,9 +691,19 @@ byId("settings-form").addEventListener("submit", async (event) => {
     body.member_id = byId("settings-goal-member").value ? Number(byId("settings-goal-member").value) : null;
     body.account_id = byId("settings-goal-account").value ? Number(byId("settings-goal-account").value) : null;
   }
+  if (kind === "category_groups" && byId("settings-group-order").value !== "") body.sort_order = Number(byId("settings-group-order").value);
+  if (kind === "category_types") {
+    const owner = byId("settings-type-owner").value;
+    if (owner !== "category") body.is_family = owner === "family";
+    body.behavior = byId("settings-type-behavior").value;
+    if (byId("settings-type-order").value !== "") body.sort_order = Number(byId("settings-type-order").value);
+  }
   if (kind === "categories") {
-    body.group_name = byId("settings-group").value.trim();
-    body.behavior = byId("settings-behavior").value;
+    body.category_group_id = Number(byId("settings-group").value);
+    const type = categoryType(byId("settings-behavior").value);
+    if (!type) { showToast("Önce etkin bir kategori türü tanımlayın."); return; }
+    body.category_type_id = type.id;
+    body.behavior = type.behavior;
     const rate = body.behavior === "income" ? 0 : parseRate(byId("settings-rate").value);
     if (Number.isNaN(rate)) {
       byId("settings-rate").setCustomValidity("Oranı 0-100 arasında girin, örn. 12 ya da 2,5.");
@@ -662,7 +719,7 @@ byId("settings-form").addEventListener("submit", async (event) => {
   }
   if (kind === "members" && id && !body.active && settings.members.find((m) => m.id === id)?.active
     && !await confirmAction(`${body.name} pasifleştirilsin mi?\n\nUygulamaya giremez, yeni kayıtlarda seçilemez; geliri ve kişi başına bölünen paydaki yeri gelecek aydan itibaren kalkar. Geçmiş kayıtları korunur, istediğiniz an yeniden etkinleştirebilirsiniz.`)) return;
-  const warning = [kind === "accounts" && id && !body.active ? balanceWarning(id) : "", kind === "accounts" && id ? savingWarning(id, body) : "",
+  const warning = [kind === "accounts" && id && !body.active ? balanceWarning(id) : "",
     kind === "categories" && id ? reopenWarning(id, body) : ""].filter(Boolean).join(" ");
   if (warning && !await confirmAction(`${warning} Devam edilsin mi?`)) return;
   try {

@@ -187,7 +187,7 @@ class MoneyReviewTests(ReviewCase):
         self.add("transactions", self.valid_transaction(transaction_type="income", category="Düzenli gelir", amount_minor=10000000, transaction_date="2025-03-01"))
         self.add("transactions", self.valid_transaction(category="Eğitim", amount_minor=1000000, transaction_date="2025-03-02"))
         before = self.json_request("GET", "/api/years/2025/close")[1]
-        self.change(f"categories/{self.named('categories', 'Eğitim')['id']}", {"behavior": "reserve"})
+        self.assertEqual(self.json_request("PUT", f"/api/categories/{self.named('categories', 'Eğitim')['id']}", {"behavior": "reserve"})[0], 409)
         after = self.json_request("GET", "/api/years/2025/close")[1]
         self.assertEqual((before["spent_minor"], after["spent_minor"]), (1000000, 1000000))
         self.assertEqual(sum(row["spent_minor"] for row in after["categories"]), after["spent_minor"])

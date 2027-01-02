@@ -73,6 +73,10 @@ class AccountActivityTests(test_review.ReviewCase):
             self.assertEqual(self.points(), after)
             old = {**exported, "schema_version": 40, "tables": dict(exported["tables"])}
             old["tables"].pop("account_activity")
+            old["tables"].pop("category_types")
+            old["tables"].pop("category_groups")
+            old["tables"]["categories"] = [{k: val for k, val in row.items() if k not in ("category_type_id", "category_group_id")}
+                                         for row in old["tables"]["categories"]]
             old["tables"].pop("interest_postings")
             old["tables"]["accounts"] = [{k:v for k,v in row.items() if k != "currency"} for row in old["tables"]["accounts"]]
             old["tables"]["transactions"] = [{k:v for k,v in row.items() if k not in ('source_currency', 'target_currency', 'reporting_currency', 'source_native_minor', 'target_native_minor', 'transfer_rate_micro', 'transfer_rate_date', 'source_reporting_rate_micro', 'source_reporting_rate_date', 'target_reporting_rate_micro', 'target_reporting_rate_date', 'target_reporting_minor')} for row in old["tables"]["transactions"]]

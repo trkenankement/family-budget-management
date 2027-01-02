@@ -17,7 +17,7 @@ from investments import check_positions, linked_transfer, to_try, trade_cash_min
 from ledger import (FREQUENCIES, RECURRING_TX_FIELDS, installment_rows, post_recurring, save_installments,
     require_transfer_funds, save_split, validate_recurring, validate_transaction)
 from plan import check_rate_totals, close_year, set_year_rate
-from records import (save_kasa_expectation, save_member_limits, save_scenario_rules, closed_incomes, keep_closed_incomes, shaped_past, sync_member_income, validate_account, validate_category, validate_goal,
+from records import (save_kasa_expectation, save_member_limits, save_scenario_rules, closed_incomes, keep_closed_incomes, shaped_past, sync_member_income, validate_account, validate_category, validate_category_group, validate_category_type, validate_goal,
     validate_goal_entry, validate_member, validate_role, validate_scenario)
 
 # Aynı bağlantılar hem Ayarlar'daki "kullanılıyor" bilgisi hem silme kararı için geçerlidir.
@@ -29,8 +29,11 @@ RESOURCES = {
     "accounts": ("accounts", validate_account, (
         ("transactions", "account_id"), ("transactions", "target_account_id"),
         ("recurring", "account_id"), ("recurring", "target_account_id"), ("assets", "account_id"), ("goals", "account_id"))),
+    "category_groups": ("category_groups", validate_category_group, (("categories", "category_group_id"),)),
+    "category_types": ("category_types", validate_category_type, (("categories", "category_type_id"),)),
     "categories": ("categories", validate_category, (
         ("transactions", "category_id"), ("recurring", "category_id"), ("plan_rates", "category_id"),
+        ("year_rates", "category_id"), ("member_limits", "category_id"), ("plan_limits", "category_id"),
         ("year_closings", "target_category_id"), ("accounts", "saving_category_id"))),
     "recurring": ("recurring", validate_recurring, (("transactions", "recurring_id"),)),
     # Yalnız fiyatı olan varlık kullanılmış sayılmaz. Silinince fiyatları da gider.
@@ -119,9 +122,11 @@ def apply_write(connection: sqlite3.Connection, method: str, resource: str, item
         values = validate_transaction(connection, payload, current)
     else:
         values = RESOURCES[resource][1](connection, payload, current)
+    if resource == "categories" and viewer is not None and not viewer.is_admin and values.pop("_new_group", False):
+        raise ApiError(403, "Grup oluşturmak için yönetici yetkisi gerekir")
     if resource == "categories" and current is not None and viewer is not None and not viewer.is_admin \
-            and values["is_family"] and not current["is_family"]:
-        # Birikim türleri kendiliğinden aileye aittir: türü değiştirip geri almak da kategoriyi aileye çevirirdi.
+            and values["is_family"] != current["is_family"]:
+        # A selected type may change ownership even if the payload omitted is_family.
         raise ApiError(403, access.FAMILY_ADMIN_ONLY)
     # Kendi tablosunda durmayan değerler (gelir geçmişi, senaryo kuralları, yıl oranı) alt çizgiyle başlar.
     extras = {key: values.pop(key) for key in list(values) if key.startswith("_")}
@@ -207,6 +212,8 @@ def update_record(connection: sqlite3.Connection, resource: str, payload: dict, 
     connection.execute(
         f"UPDATE {table_of(resource)} SET {', '.join(f'{c} = :{c}' for c in values)}{extra} WHERE id = :id", {**values, "id": item_id}
     )
+    if resource == "category_groups":
+        connection.execute("UPDATE categories SET group_name = ? WHERE category_group_id = ?", (values["name"], item_id))
     if resource in ("accounts", "members", "categories", "roles"):
         from interest import revoke_auto
         revoke_auto(connection, resource, current, values)
@@ -278,6 +285,8 @@ def delete_record(connection: sqlite3.Connection, resource: str, item_id: int, c
         if used_ids(connection, resource, item_id):
             raise ApiError(409, "Bu rol kullanılıyor; önce o üyelere başka bir rol verin")
     used = resource not in ("transactions", "roles") and bool(used_ids(connection, resource, item_id))
+    if used and resource in ("category_groups", "category_types"):
+        raise ApiError(409, "Önce bu tanıma bağlı kategorileri taşıyın")
     if used or (resource == "members" and shaped_past(connection, item_id)):
         used = True
         # Kullanılmış üye, hesap ya da kategori silinmez, pasifleştirilir.
@@ -389,7 +398,7 @@ def close_and_move(connection: sqlite3.Connection, year: int, payload: object, v
     if payload.get("items"):
         distribute_savings(connection, {**payload, "date": f"{year:04d}-12-31"}, viewer, closing=True)
         moved = sum(item["amount_minor"] for item in payload["items"])
-    return close_year(connection, year, moved)
+    return close_year(connection, year, moved, viewer)
 
 
 def distribute(connection: sqlite3.Connection, viewer: access.Viewer | None, payload: object) -> dict[str, object]:
@@ -460,7 +469,7 @@ def distribute_savings(connection: sqlite3.Connection, payload: object, viewer: 
         item = require_object(item)
         clean_int(item.get("category_id"), "Birikim kutusu", 1, 2**62)
         category = connection.execute("SELECT * FROM categories WHERE id = ? AND active = 1", (item["category_id"],)).fetchone()
-        if category is None or category["behavior"] not in SAVING_BEHAVIORS:
+        if category is None or not category["is_family"] or category["behavior"] not in SAVING_BEHAVIORS:
             raise ApiError(400, "Birikim kutusu bulunamadı")
         # İstemci o ay ayrılmış gördüğü tutarı gönderir; arada başka biri dağıttıysa para ikinci kez ayrılmaz.
         if item.get("saved_minor") not in (None, saved.get(str(category["id"]), 0)):
@@ -471,6 +480,10 @@ def distribute_savings(connection: sqlite3.Connection, payload: object, viewer: 
             raise ApiError(400, "Birikim hesabı, kaynaktan farklı bir aile hesabı olmalıdır")
         if account["saving_category_id"] not in (None, category["id"]):
             raise ApiError(400, f"{account['name']} başka bir birikim kutusunda")
+        if account["saving_category_id"] is None and connection.execute(
+                "SELECT 1 FROM transactions WHERE transaction_type = 'transfer' AND :id IN (account_id, target_account_id)",
+                {"id": account["id"]}).fetchone():
+            raise ApiError(409, "Geçmiş aktarımları korumak için yeni bir birikim hesabı açın")
         connection.execute("UPDATE accounts SET saving_category_id = ? WHERE id = ?", (category["id"], account["id"]))
         _, body = apply_write(connection, "POST", "transactions", None, {
             "title": f"{category['name']} birikimi"[:TEXT_LIMITS["title"]], "transaction_date": payload.get("date"),

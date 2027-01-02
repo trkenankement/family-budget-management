@@ -77,6 +77,14 @@ class RoleTests(unittest.TestCase):
                 self.assertIn(status, (400, 403, 404), (member, key))
         self.assertEqual(self.snapshot(), before)
 
+    def test_only_admin_can_manage_definitions(self):
+        for member in (FULL, MEMBER, LIMITED):
+            for kind in ("category_types", "category_groups"):
+                for method, suffix in (("POST", ""), ("PUT", "/1"), ("DELETE", "/1")):
+                    status = self.call(method, "/api/" + kind + suffix, None if method == "DELETE" else {"name": "Yeni", "behavior": "expense"}, self.cookies[member])[0]
+                    self.assertEqual(status, 403, (member, kind, method))
+            self.assertEqual(self.call("PUT", "/api/category-groups", {"name": "Yatırım", "remove": True}, self.cookies[member])[0], 403)
+
     def test_family_records_are_changed_only_with_permission(self) -> None:
         before = self.snapshot()
         for member in (MEMBER, LIMITED):

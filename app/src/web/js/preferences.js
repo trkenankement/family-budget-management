@@ -24,6 +24,7 @@ byId("protection-summary").addEventListener("click", (event) => {
 function renderSettingsPage() {
   const household = settings.household;
   byId("demo-banner").hidden = !settings.demo;
+  renderCategoryTypes();
   byId("protection-summary").hidden = !household || !isAdmin() || Boolean(settings.demo);
   if (!household || !isAdmin()) return;
   byId("page-toggles").replaceChildren(...OPTIONAL_PAGES.map(([name, label, note]) => {

@@ -141,6 +141,9 @@ def validate_transaction(connection: sqlite3.Connection, payload: object, existi
             raise ApiError(400, "Transfer için hedef hesap seçilmelidir")
         if target["id"] == account["id"]:
             raise ApiError(400, "Transferde kaynak ve hedef hesap farklı olmalıdır")
+        if any(a["saving_category_id"] and a["owner_member_id"] for a in (account, target)):
+            if any(a["owner_member_id"] not in (None, member["id"]) for a in (account, target)):
+                raise ApiError(400, "Kişisel birikim aktarımı hesap sahibine ait olmalıdır")
         # Katkının üyesi ile kaynak hesabın sahibi çelişemez.
         contribution = bool(target["is_kasa"] and not account["is_kasa"] and not account["saving_category_id"])
         card_payment = target["kind"] == "kredi_karti"

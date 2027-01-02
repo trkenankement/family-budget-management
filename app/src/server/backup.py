@@ -72,6 +72,29 @@ def check_restored(connection: sqlite3.Connection) -> None:
                                                        " SELECT 1 FROM sqlite_sequence WHERE name = :table AND seq >= :top",
                                                        {"top": 2**52, "table": table}).fetchone():
                 raise ApiError(400, f"{table} tablosunda geçersiz kimlik var")
+    if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_types t ON t.id = c.category_type_id"
+                          " WHERE t.id IS NULL OR t.active = 0 OR t.behavior <> c.behavior LIMIT 1").fetchone():
+        raise ApiError(400, "Kategori türü bulunamadı ya da hesaplama davranışı uyuşmuyor")
+    if connection.execute("SELECT 1 FROM categories c LEFT JOIN category_groups g ON g.id = c.category_group_id"
+                          " JOIN category_types t ON t.id = c.category_type_id WHERE g.id IS NULL OR g.name <> c.group_name"
+                          " OR g.active = 0 OR t.is_family <> c.is_family LIMIT 1").fetchone():
+        raise ApiError(400, "Kategori grubu veya sahipliği uyuşmuyor")
+    if connection.execute("SELECT 1 FROM accounts a JOIN categories c ON c.id = a.saving_category_id"
+                          " WHERE c.behavior NOT IN ('reserve','investment_allocation') OR c.is_family <> (a.owner_member_id IS NULL)"
+                          " OR (c.is_family = 0 AND a.is_kasa = 1)").fetchone():
+        raise ApiError(400, "Birikim hesabının sahipliği uyuşmuyor")
+    if connection.execute("SELECT 1 FROM category_types WHERE (behavior IN ('income','personal_goal') AND is_family IS NOT 0)"
+                          " OR (behavior IN ('reserve','investment_allocation') AND is_family IS NULL)").fetchone():
+        raise ApiError(400, "Geçersiz kategori türü sahipliği")
+    if connection.execute("SELECT 1 FROM transactions t JOIN accounts a ON a.id IN (t.account_id,t.target_account_id)"
+                          " WHERE t.transaction_type='transfer' AND a.saving_category_id IS NOT NULL"
+                          " AND a.owner_member_id IS NOT NULL AND t.member_id IS NOT a.owner_member_id").fetchone():
+        raise ApiError(400, "Kişisel birikim aktarımının sahibi uyuşmuyor")
+    for name, in connection.execute("SELECT name FROM category_types UNION ALL SELECT name FROM category_groups"):
+        try:
+            clean_name(name, "Kategori türü")
+        except ApiError:
+            raise ApiError(400, "Dosyada geçersiz kategori türü adı var") from None
     for rule in connection.execute("SELECT interest_rule, kind, track_balance, opening_date FROM accounts WHERE interest_rule IS NOT NULL"):
         interest.decode_rule(rule[0], rule[1], bool(rule[2]), rule[3])
     interest.check_postings(connection)

@@ -1020,10 +1020,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             with database() as connection:
                 if self.budget_hidden(connection):
                     return
-                summary = year_summary(connection, year)
-                viewer = self.signed_in(connection)
-                if viewer is not None and not viewer.can_manage:
-                    summary["remaining"] = []  # birikim tutarları kasa bilgisidir; yılı da yalnız yetkili kapatır
+                summary = year_summary(connection, year, self.signed_in(connection))
                 self.send_json(200, summary)
             return
         match = re.fullmatch(r"/api/reports/(\d{4})(\.csv)?", path)
@@ -1157,7 +1154,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             with database() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 viewer = self.require_manager(connection)
-                body = close_and_move(connection, year, payload, viewer) if method == "POST" else reopen_year(connection, year)
+                body = close_and_move(connection, year, payload, viewer) if method == "POST" else reopen_year(connection, year, viewer)
         except ApiError as error:
             self.send_json(error.status, {"error": str(error)})
             return

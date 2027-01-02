@@ -38,29 +38,32 @@ function renderYearClose(summary) {
   byId("year-close-status").textContent = status;
   byId("year-income").textContent = formatMoney(summary.income_minor / 100);
   byId("year-outside").textContent = summary.outside_minor ? `${formatMoney(summary.outside_minor / 100)} bütçe dışı gelir hariç` : "";
-  byId("year-allocated").textContent = formatMoney(summary.allocated_minor / 100);
-  byId("year-spent").textContent = formatMoney(summary.spent_minor / 100);
+  if (summary.legacy_closing) byId("year-close-status").textContent += " Eski kapanış kaydı korunur. Bu özet kişisel hedefler dahil tüm kategorileri gösterir.";
+  byId("year-total-allocated").textContent = formatMoney(summary.total_allocated_minor / 100);
+  byId("year-reserved").textContent = formatMoney(summary.reserved_minor / 100);
+  byId("year-allocated").textContent = formatMoney(summary.spendable_minor / 100);
+  byId("year-spent").textContent = formatMoney(summary.actual_spent_minor / 100);
   const leftover = byId("year-leftover");
-  leftover.textContent = formatMoneySigned(summary.leftover_minor / 100);
-  leftover.classList.toggle("negative", summary.leftover_minor < 0);
+  leftover.textContent = formatMoneySigned(summary.spendable_left_minor / 100);
+  leftover.classList.toggle("negative", summary.spendable_left_minor < 0);
   const waiting = summary.remaining.reduce((sum, row) => sum + row.amount_minor, 0);
   byId("year-transfer-note").textContent = summary.closed
     ? summary.moved_minor ? `Kapanışta ${formatMoney(summary.moved_minor / 100)} bu yılın birikimlerine aktarıldı.` : "Kapanışta birikime para aktarılmadı."
     : waiting ? `Henüz birikime ayrılmamış ${formatMoney(waiting / 100)} var; yılı kapatırken ${year} birikimlerine aktarılması sorulur.`
-      : summary.leftover_minor < 0 ? "Harcamalar, harcamaya ayrılan payı aştı; aktarılacak tutar yok." : "";
+      : summary.spendable_left_minor < 0 ? "Harcamalar, harcamaya ayrılan payı aştı; aktarılacak tutar yok." : "";
   const body = byId("year-close-rows");
   body.replaceChildren();
-  summary.categories.forEach((row) => {
+  [...summary.categories, ...summary.reserves].forEach((row) => {
     const tr = document.createElement("tr");
     const name = addCell(tr, row.name);
-    if (row.personal_goal) name.appendChild(makeElement("small", "price-meta", "kişiye ait; üstteki toplama girmez"));
+    if (row.saved_minor !== undefined) name.appendChild(makeElement("small", "price-meta", row.is_family ? "Aile birikimi" : "Kişisel birikim"));
     addCell(tr, `%${formatRate(row.rate_bp / 100)}`, "align-right");
     addCell(tr, formatMoney(row.allocated_minor / 100), "align-right");
-    addCell(tr, formatMoney(row.spent_minor / 100), "align-right");
-    addCell(tr, formatMoneySigned(row.leftover_minor / 100), `align-right ${row.leftover_minor < 0 ? "over-text" : "amount-in"}`);
+    addCell(tr, row.saved_minor === undefined ? formatMoney(row.spent_minor / 100) : row.saved_minor === null ? "—" : formatMoneySigned(row.saved_minor / 100), "align-right");
+    addCell(tr, row.leftover_minor === null ? "—" : formatMoneySigned(row.leftover_minor / 100), `align-right ${row.leftover_minor < 0 ? "over-text" : "amount-in"}`);
     body.appendChild(tr);
   });
-  if (!summary.categories.length) {
+  if (!summary.categories.length && !summary.reserves.length) {
     const tr = document.createElement("tr");
     addCell(tr, "Bu yıl için gelir ya da harcama kaydı yok.", "muted-cell").colSpan = 5;
     body.appendChild(tr);
