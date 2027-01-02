@@ -67,7 +67,11 @@ function fillGoalAccountOptions(row, selected = "") {
 }
 
 function openSettingsDialog(kind, row, defaults = {}) {
-  settingsEditing = { kind, id: row ? row.id : null };
+  const rateOnly = Boolean(defaults.rateOnly);
+  settingsEditing = { kind, id: row ? row.id : null, rateOnly };
+  byId("settings-name").readOnly = rateOnly;
+  byId("category-definition-fields").hidden = rateOnly;
+  byId("category-owner-fields").hidden = rateOnly;
   const form = byId("settings-form");
   form.reset();
   form.querySelectorAll("[data-kind]").forEach((section) => {
@@ -190,18 +194,23 @@ function openSettingsDialog(kind, row, defaults = {}) {
     describeType();
   }
   if (kind === "categories") {
+    if (rateOnly) {
+      remove.hidden = true;
+      byId("settings-active-field").hidden = true;
+    }
     const groups = (settings.category_groups || []).filter((g) => g.active);
     byId("settings-group").replaceChildren(...groups.map((g) => new Option(g.name, String(g.id))));
     byId("settings-group").value = String(row?.category_group_id || groups.find((g) => g.name === defaults.group)?.id || groups[0]?.id || "");
     const typeSelect = byId("settings-behavior");
-    const options = categoryTypes().filter((type) => type.active || type.id === row?.category_type_id);
+    const income = (row?.behavior || defaults.behavior) === "income";
+    const options = categoryTypes().filter((type) => (type.active && (type.behavior === "income") === income) || type.id === row?.category_type_id);
     typeSelect.replaceChildren(...options.map((type) => new Option(type.name + (type.is_family == null || type.behavior === "income" ? "" : type.is_family ? " (aile)" : " (kişisel)") + (type.active ? "" : " (pasif)"), String(type.id))));
     const selected = categoryType(row?.category_type_id) || options.find((type) => type.behavior === (row?.behavior || defaults.behavior || "expense"));
     typeSelect.value = selected ? String(selected.id) : (options[0] ? String(options[0].id) : "");
     const year = planYear();
     const current = categories.find((c) => row && c.id === row.id);
     byId("settings-rate").value = current ? formatRate(yearClosed(year) ? rateFor(current, year) : yearRate(current, year)) : "0";
-    byId("settings-rate").disabled = yearClosed(year);
+    byId("settings-rate").disabled = !rateOnly || yearClosed(year);
     byId("settings-rate-label").textContent = `${year} yılı oranı (%)`;
     byId("settings-rate-note").textContent = yearClosed(year)
       ? `${year} yılı kapatıldı; oranları değiştirmek için yılı yeniden açın.`
@@ -342,7 +351,26 @@ function describeType() {
   byId("settings-type-help").textContent = BEHAVIOR_HELP[byId("settings-type-behavior").value] || "";
 }
 
+byId("category-note").addEventListener("click", () => openSettingsDialog("categories"));
+byId("income-category-add").addEventListener("click", () => openSettingsDialog("categories", null, { behavior: "income" }));
+
 function renderCategoryTypes() {
+  // Ayarlar sayfasına erişemeyen yetkili roller, aynı formu plan üzerinden açar.
+  const panel = byId("category-parameters");
+  panel.hidden = !canManage();
+  if (isAdmin()) byId("parameters-title").after(panel);
+  else byId("delegated-categories").append(panel);
+  for (const key of ["income", "budget"]) {
+    const items = canManage() ? settings.categories.filter((c) => (c.behavior === "income") === (key === "income")) : [];
+    byId(key + "-category-rows").replaceChildren(...items.map((item) => {
+      const row = document.createElement("li");
+      const text = document.createElement("div");
+      const detail = [item.group_name, categoryTypeName(item), item.is_regular && inLanguage("Düzenli"), !item.active && inLanguage("Pasif")].filter(Boolean);
+      text.append(makeElement("strong", "", item.name), makeElement("small", "card-muted", " · " + detail.join(" · ")));
+      row.append(text, actionButton("Düzenle", item.name + " düzenle", () => openSettingsDialog("categories", item)));
+      return row;
+    }));
+  }
   for (const [key, items] of [["group", settings.category_groups || []], ["type", categoryTypes()]]) {
     byId("category-" + key + "s-card").hidden = !isAdmin();
     const rows = byId("category-" + key + "-rows");
@@ -364,8 +392,8 @@ byId("settings-type-behavior").addEventListener("change", describeType);
 function toggleRate() {
   const behavior = categoryType(byId("settings-behavior").value)?.behavior;
   const income = behavior === "income";
-  byId("settings-rate-field").hidden = income;
-  byId("settings-rate-note").hidden = income;
+  byId("settings-rate-field").hidden = !settingsEditing?.rateOnly;
+  byId("settings-rate-note").hidden = !settingsEditing?.rateOnly;
   if (income) byId("settings-rate").value = "0";
   byId("settings-family-field").hidden = categoryType(byId("settings-behavior").value)?.is_family != null || !["expense", "donation"].includes(behavior);
   byId("settings-family-help").textContent = byId("settings-family-field").hidden ? "" : FAMILY_HELP[byId("settings-is-family").value];
@@ -698,22 +726,23 @@ byId("settings-form").addEventListener("submit", async (event) => {
     body.behavior = byId("settings-type-behavior").value;
     if (byId("settings-type-order").value !== "") body.sort_order = Number(byId("settings-type-order").value);
   }
-  if (kind === "categories") {
-    body.category_group_id = Number(byId("settings-group").value);
-    const type = categoryType(byId("settings-behavior").value);
-    if (!type) { showToast("Önce etkin bir kategori türü tanımlayın."); return; }
-    body.category_type_id = type.id;
-    body.behavior = type.behavior;
-    const rate = body.behavior === "income" ? 0 : parseRate(byId("settings-rate").value);
+  if (kind === "categories" && settingsEditing.rateOnly) {
+    const rate = parseRate(byId("settings-rate").value);
     if (Number.isNaN(rate)) {
       byId("settings-rate").setCustomValidity("Oranı 0-100 arasında girin, örn. 12 ya da 2,5.");
       byId("settings-rate").reportValidity();
       return;
     }
-    if (!byId("settings-rate").disabled) {
-      body.rate_bp = rate;
-      body.year = planYear();
-    }
+    delete body.active;
+    delete body.name;
+    body.rate_bp = rate;
+    body.year = planYear();
+  } else if (kind === "categories") {
+    body.category_group_id = Number(byId("settings-group").value);
+    const type = categoryType(byId("settings-behavior").value);
+    if (!type) { showToast("Önce etkin bir kategori türü tanımlayın."); return; }
+    body.category_type_id = type.id;
+    body.behavior = type.behavior;
     if (!byId("settings-family-field").hidden) body.is_family = byId("settings-is-family").value === "family";
     if (body.behavior === "income") body.is_regular = byId("settings-is-regular").checked;
   }

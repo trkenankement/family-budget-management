@@ -54,7 +54,7 @@ These values are expectations; recorded salary is the actual income. A personal 
 
 Admins manage groups and types in Settings. Groups organize categories. Types control behavior and ownership. Move categories before deactivating a definition. Labels and ownership apply across years. Rates apply to the selected year.
 
-For personal savings, create a personal investment or savings type and assign it in Annual Plan. Keep historical spending in its original category and create a new one if needed. Each member links their account to the savings category. Record an actual transfer to that account once. A linked goal reads its balance automatically. Planning an allocation leaves all balances unchanged.
+Administrators manage income and budget categories, groups and types in Settings → Parameters. Income categories have no allocation percentage. For personal savings, assign a personal investment or savings type to a budget category and set its percentage in Annual Plan. Keep historical spending in its original category and create a new one if needed. Each member links their account to the savings category. Record an actual transfer to that account once. A linked goal reads its balance automatically. Planning an allocation leaves all balances unchanged.
 
 Annual closure freezes the plan. If you choose to transfer unspent funds into a savings account dated December 31, the source must have a tracked and sufficient balance both then and now. If no eligible source exists, close without transfer or choose another valid source. No budget amount is carried into the next year; recurring payments and instalments continue. A closed year can be reopened.
 
